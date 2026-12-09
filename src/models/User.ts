@@ -61,8 +61,10 @@ const UserSchema = new Schema(
     teamMember: {
       type: String,
       enum: Object.values(TeamMember),
-      required(this: { role?: string }) {
-        return this.role === UserRole.PARTICIPANT;
+      // Self-signed-up participants have no slot until they create or join a
+      // team, so the slot is only required once a team is assigned.
+      required(this: { role?: string; teamId?: unknown }) {
+        return this.role === UserRole.PARTICIPANT && Boolean(this.teamId);
       },
     },
     isActive: {
@@ -72,6 +74,23 @@ const UserSchema = new Schema(
     sessionId: {
       type: String,
       default: null,
+    },
+    // Only self-signed-up accounts set this. false = waiting for the user to
+    // click the link in the verification email. Missing (admin-registered or
+    // older accounts) counts as verified, since those credentials were emailed.
+    emailVerified: {
+      type: Boolean,
+      default: undefined,
+    },
+    // SHA-256 of the emailed token; the token itself is never stored.
+    emailVerifyTokenHash: {
+      type: String,
+      select: false,
+      default: undefined,
+    },
+    emailVerifyExpiresAt: {
+      type: Date,
+      default: undefined,
     },
     credentialsEmail: {
       type: CredentialsEmailSchema,
@@ -97,6 +116,8 @@ UserSchema.index({ email: 1, teamMember: 1 });
 UserSchema.index({ email: 1, role: 1 });
 
 UserSchema.index({ teamId: 1 });
+
+UserSchema.index({ emailVerifyTokenHash: 1 }, { sparse: true });
 
 UserSchema.index(
   { teamId: 1, teamMember: 1 },
