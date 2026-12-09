@@ -13,7 +13,12 @@ const secret = new TextEncoder().encode(secretKey);
 // Only these exact page paths are reachable without a session. Every other
 // page defaults to requiring authentication — a new route is protected
 // automatically instead of relying on someone remembering to allowlist it.
-const PUBLIC_PAGE_ROUTES = ['/', '/login', '/admin/login'];
+const PUBLIC_PAGE_ROUTES = ['/', '/login', '/signup', '/verify-email', '/admin/login'];
+
+// A self-registered participant has no team until they create or join one.
+// Until then only these pages are reachable; everything else assumes a team.
+const TEAM_SETUP_ROUTE = '/team-setup';
+const TEAMLESS_ALLOWED_ROUTES = [TEAM_SETUP_ROUTE, '/profile'];
 
 // Auth endpoints must stay reachable before a session cookie exists.
 const PUBLIC_API_PREFIX = '/api/auth';
@@ -67,6 +72,21 @@ export async function middleware(request: NextRequest) {
 
   if (isAdminArea && session.role !== 'ADMIN') {
     return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+
+  if (session.role === 'PARTICIPANT') {
+    const hasTeam = Boolean(session.teamId);
+    const onTeamSetup = pathname === TEAM_SETUP_ROUTE;
+
+    if (!hasTeam && !TEAMLESS_ALLOWED_ROUTES.includes(pathname)) {
+      return NextResponse.redirect(new URL(TEAM_SETUP_ROUTE, request.url));
+    }
+
+    if (hasTeam && onTeamSetup) {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+  } else if (pathname === TEAM_SETUP_ROUTE) {
+    return NextResponse.redirect(new URL(session.role === 'ADMIN' ? '/admin' : '/dashboard', request.url));
   }
 
   return NextResponse.next();
