@@ -6,6 +6,30 @@ import mongoose, {
 
 import { TeamMember, UserRole } from '@/constants/event';
 
+const AiKeySchema = new Schema(
+  {
+    provider: { type: String, enum: ['gemini'], default: 'gemini' },
+    ciphertext: { type: String, required: true },
+    iv: { type: String, required: true },
+    authTag: { type: String, required: true },
+    last4: { type: String, required: true },
+    // Cleared when Gemini later rejects the key.
+    validatedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+// Passwords are hashed and can't be re-sent, so this records who still needs a
+// new one. Accounts without it predate tracking and are never auto-rotated.
+const CredentialsEmailSchema = new Schema(
+  {
+    status: { type: String, enum: ['SENT', 'FAILED', 'NOT_CONFIGURED'], required: true },
+    at: { type: Date, required: true },
+    error: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const UserSchema = new Schema(
   {
     name: {
@@ -48,6 +72,16 @@ const UserSchema = new Schema(
     sessionId: {
       type: String,
       default: null,
+    },
+    credentialsEmail: {
+      type: CredentialsEmailSchema,
+      default: undefined,
+    },
+    // Excluded from every query unless explicitly requested with +aiKey.
+    aiKey: {
+      type: AiKeySchema,
+      select: false,
+      default: undefined,
     },
   },
   {
