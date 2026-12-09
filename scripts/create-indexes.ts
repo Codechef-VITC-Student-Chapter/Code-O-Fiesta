@@ -4,6 +4,8 @@
 // drops an index that exists in the database but not in the schema.
 import connectDB from '../src/lib/db';
 
+import AssistantCounter from '../src/models/AssistantCounter';
+import AssistantLog from '../src/models/AssistantLog';
 import GlobalSettings from '../src/models/GlobalSettings';
 import IntegrityLog from '../src/models/IntegrityLog';
 import ParticipantIntegrity from '../src/models/ParticipantIntegrity';
@@ -17,6 +19,8 @@ import TeamRound from '../src/models/TeamRound';
 import User from '../src/models/User';
 
 const models = [
+  AssistantCounter,
+  AssistantLog,
   GlobalSettings,
   IntegrityLog,
   ParticipantIntegrity,
