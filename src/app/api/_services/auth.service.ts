@@ -5,7 +5,7 @@ import { UserRole } from '@/constants/event';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 
-import { UnauthorizedError } from '../_lib/errors';
+import { ConflictError, UnauthorizedError } from '../_lib/errors';
 
 import type { AdminLoginInput, LoginInput } from '../_validators/auth';
 
@@ -16,33 +16,36 @@ export async function loginUser({
 }: LoginInput) {
   await connectDB();
 
-  const user = await User.findOne({
+  // Self-registered accounts have a unique email (and may have no team slot
+  // yet), so participants are found by email. Older test data reused one email
+  // for both slots; the slot only needs picking when the password matches both.
+  const candidates = await User.find({
     email,
-    teamMember,
-  });
+    role: { $ne: UserRole.ADMIN },
+    isActive: true,
+    ...(teamMember ? { teamMember } : {}),
+  }).limit(5);
 
-  if (!user) {
+  const matches = [];
+  for (const candidate of candidates) {
+    if (await argon2.verify(candidate.passwordHash, password)) {
+      matches.push(candidate);
+    }
+  }
+
+  if (matches.length === 0) {
     throw new UnauthorizedError(
       'Invalid email or password',
     );
   }
 
-  if (!user.isActive) {
-    throw new UnauthorizedError(
-      'Invalid email or password',
-    );
+  if (matches.length > 1) {
+    throw new ConflictError(
+      'This email is used by both members of a team. Choose which member you are.',
+    ).withCode('MEMBER_REQUIRED');
   }
 
-  const passwordMatches = await argon2.verify(
-    user.passwordHash,
-    password,
-  );
-
-  if (!passwordMatches) {
-    throw new UnauthorizedError(
-      'Invalid email or password',
-    );
-  }
+  const user = matches[0];
 
   const sessionId = crypto.randomUUID();
   user.sessionId = sessionId;
