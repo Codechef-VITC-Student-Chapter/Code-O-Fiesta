@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import useSWR from 'swr';
 import AuthGuard from '@/app/guards/AuthGuard';
 import AdminLayout from '@/components/layout/AdminLayout';
@@ -298,6 +299,7 @@ function IntegrityContent() {
               <th className="px-6">Sessions</th>
               <th className="px-6">Total Away</th>
               <th className="px-6">Longest</th>
+              <th className="px-6">AI Hints</th>
               <th className="px-6">Status</th>
             </tr>
           </thead>
@@ -324,12 +326,21 @@ function IntegrityContent() {
                     <td className="px-6 font-mono text-charcoal">{p.awaySessionCount}</td>
                     <td className="px-6 font-mono text-charcoal">{formatDuration(p.totalAwayTimeMs)}</td>
                     <td className="px-6 font-mono text-charcoal">{formatDuration(p.longestAwaySessionMs)}</td>
+                    <td className="px-6 font-mono text-charcoal">
+                      <Link
+                        href={`/admin/assistant${p.userId?.teamId?._id ? `?team=${p.userId.teamId._id}` : ''}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="underline decoration-brand decoration-2 underline-offset-2"
+                      >
+                        {p.hintsUsed ?? 0}{p.hintsBlocked > 0 ? ` (${p.hintsBlocked} blocked)` : ''}
+                      </Link>
+                    </td>
                     <td className="px-6"><StatusBadge status={p.currentStatus} /></td>
                   </tr>
 
                   {isSelected && (
                     <tr className="hover:bg-transparent">
-                      <td colSpan={5} className="p-0 border-b-4 border-ink">
+                      <td colSpan={6} className="p-0 border-b-4 border-ink">
                         <div className="bg-cream p-4 sm:p-6 border-t-2 border-ink hd-fade">
                           <div className="flex flex-col xl:flex-row gap-6 xl:gap-8">
 
@@ -508,7 +519,7 @@ function IntegrityContent() {
             })}
             {(data.participants || []).length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-12 text-center text-muted">No participants tracked yet.</td>
+                <td colSpan={6} className="px-6 py-12 text-center text-muted">No participants tracked yet.</td>
               </tr>
             )}
           </tbody>

@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import ParticipantIntegrity from '@/models/ParticipantIntegrity';
 import IntegrityLog from '@/models/IntegrityLog';
 import { requireAdmin } from '@/app/api/_lib/authorization';
+import { getIntegrityUsage } from '@/app/api/_services/assistant.service';
 
 export async function GET(request: Request) {
   try {
@@ -23,8 +24,14 @@ export async function GET(request: Request) {
       .lean();
       
     // Filter out summaries where userId is null (because they were admins)
-    const participants = summaries.filter(s => s.userId != null);
-    
+    const assistantUsage = await getIntegrityUsage();
+    const participants = summaries
+      .filter(s => s.userId != null)
+      .map(s => {
+        const usage = assistantUsage.get(String((s.userId as any)._id));
+        return { ...s, hintsUsed: usage?.used ?? 0, hintsBlocked: usage?.blocked ?? 0 };
+      });
+
     const totalTabSwitches = participants.reduce((sum, p) => sum + (p.awaySessionCount || 0), 0);
     const activeTeams = new Set();
     participants.forEach(p => {

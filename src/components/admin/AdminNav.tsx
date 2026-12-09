@@ -10,6 +10,7 @@ export default function AdminNav() {
     { name: 'Registration', href: '/admin/registration' },
     { name: 'Question Manager', href: '/admin/questions' },
     { name: 'Integrity Monitoring', href: '/admin/integrity' },
+    { name: 'AI Usage', href: '/admin/assistant' },
   ];
 
   return (

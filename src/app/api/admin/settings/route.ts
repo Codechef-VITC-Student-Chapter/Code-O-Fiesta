@@ -3,6 +3,45 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import IntegrityLog from '@/models/IntegrityLog';
 import { requireAdmin } from '@/app/api/_lib/authorization';
+import { errorResponse, successResponse } from '@/app/api/_lib/response';
+import {
+  getAdminAssistantSettings,
+  updateAssistantSettings,
+} from '@/app/api/_services/assistant.service';
+import { assistantSettingsPatchSchema } from '@/app/api/_validators/assistant';
+
+export const dynamic = 'force-dynamic';
+
+// Assistant settings live here rather than on the public /api/settings route.
+export async function GET(request: Request) {
+  try {
+    await requireAdmin(request);
+    return successResponse(await getAdminAssistantSettings());
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await requireAdmin(request);
+    const parsed = assistantSettingsPatchSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { message: parsed.error.issues[0]?.message ?? 'Invalid settings.' },
+        { status: 400 },
+      );
+    }
+
+    const assistant = await updateAssistantSettings(session, parsed.data.assistant);
+    return successResponse({ assistant });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
 
 export async function POST(request: Request) {
   try {
