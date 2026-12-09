@@ -14,9 +14,9 @@ export type RegistrationInput = {
 
 // Stricter than "has an @": a cell like "a,b@x.com" would otherwise be read by
 // the mailer as two recipients, sending one member's password to both.
-const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+export const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
-function requireString(value: unknown, label: string, min: number, max: number): string {
+export function requireString(value: unknown, label: string, min: number, max: number): string {
   if (typeof value !== 'string') {
     throw new BadRequestError(`${label} is required`);
   }
