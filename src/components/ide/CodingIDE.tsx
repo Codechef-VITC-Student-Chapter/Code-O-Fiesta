@@ -39,6 +39,7 @@ import ErrorState from '@/components/common/ErrorState';
 import ActiveMemberIndicator from '@/components/round2/ActiveMemberIndicator';
 import RelayStatus from '@/components/round2/RelayStatus';
 import StrictModeProtection from './StrictModeProtection';
+import HintAssistant from './HintAssistant';
 
 
 const CodeEditor = dynamic(() => import('./CodeEditor'), { ssr: false });
@@ -121,6 +122,7 @@ export default function CodingIDE({
   const [isConsoleExpanded, setIsConsoleExpanded] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const [editorResetKey, setEditorResetKey] = useState(0);
+  const [isHintDrawerOpen, setIsHintDrawerOpen] = useState(false);
 
   // 4. Integrity Monitoring
   useIntegrityMonitoring(true, problem?.id as string | undefined || null);
@@ -268,6 +270,16 @@ export default function CodingIDE({
     setLanguage(restoredLang as any);
   };
 
+  // Only compiler and runtime errors reach the assistant. Verdict details such
+  // as a failed hidden test's input and expected output are deliberately left out.
+  const runError =
+    runResult?.mode === 'custom'
+      ? runResult.compileOutput || runResult.stderr
+      : runResult?.cases.find((testCase) => testCase.compileOutput || testCase.stderr)?.compileOutput ||
+        runResult?.cases.find((testCase) => testCase.stderr)?.stderr;
+  const lastError =
+    errorMsg || (runResult ? runError : submitResult?.compilerError) || null;
+
   // Submission controller values bundle
   const controllerValue = {
     runResult,
@@ -331,7 +343,7 @@ export default function CodingIDE({
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row flex-grow overflow-hidden relative">
+        <div className={`flex flex-col lg:flex-row flex-grow overflow-hidden relative ${isHintDrawerOpen ? 'lg:pr-[24rem]' : ''}`}>
           {/* Left panel: Problem description */}
           <div
             style={{ width: isLgScreen ? `${splitWidth}%` : '100%' }}
@@ -532,6 +544,16 @@ export default function CodingIDE({
             Code
           </button>
         </div>
+
+        <HintAssistant
+          problemId={problemId}
+          roundNumber={roundNumber}
+          code={code}
+          lastError={lastError}
+          editorLocked={isLocked || isSubmissionsLocked}
+          copyBlocked={copyPasteBlocker}
+          onOpenChange={setIsHintDrawerOpen}
+        />
       </div>
       </StrictModeProtection>
     </SubmissionController>
