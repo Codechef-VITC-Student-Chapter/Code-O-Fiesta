@@ -5,6 +5,7 @@ import AuthGuard from '@/app/guards/AuthGuard';
 import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
 import BulkRegistrationImport from '@/components/admin/BulkRegistrationImport';
+import SignupSettingsCard from '@/components/admin/SignupSettingsCard';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
 import {
@@ -53,7 +54,7 @@ function DeliveryResult({ team, onDismiss }: { team: RegisteredTeam; onDismiss: 
       </div>
       <ul className="flex flex-col gap-1.5">
         {team.members.map((m) => (
-          <li key={m.teamMember} className="flex flex-wrap items-center gap-2 text-sm">
+          <li key={`${m.teamMember}-${m.email}`} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="hd-badge hd-badge-ink">{MEMBER_LABEL[m.teamMember]}</span>
             <span className="break-all">{m.email}</span>
             <EmailBadge status={m.emailStatus} />
@@ -174,7 +175,7 @@ function RegistrationContent() {
   };
 
   const handleRemove = async (team: RegisteredTeam) => {
-    if (!window.confirm(`Remove "${team.name}" and both member accounts? This cannot be undone.`)) return;
+    if (!window.confirm(`Remove "${team.name}" and its member accounts? This cannot be undone.`)) return;
 
     setBusyTeamId(team.id);
     setRowNotice(null);
@@ -231,6 +232,8 @@ function RegistrationContent() {
             </span>
           </div>
         )}
+
+        <SignupSettingsCard />
 
         <BulkRegistrationImport teams={teams} mailConfigured={mailConfigured} onChanged={load} />
 
@@ -354,17 +357,23 @@ function RegistrationContent() {
                         <td className="pl-5 align-top">
                           <p className="font-bold break-words">{team.name}</p>
                           <p className="font-mono text-xs text-muted">{team.teamCode}</p>
+                          {team.source === 'SIGNUP' && (
+                            <span className="hd-badge hd-badge-muted mt-1">Self sign-up</span>
+                          )}
                         </td>
                         <td className="align-top">
                           <ul className="flex flex-col gap-1.5">
                             {team.members.map((m) => (
-                              <li key={m.teamMember} className="flex flex-wrap items-center gap-2">
+                              <li key={`${m.teamMember}-${m.email}`} className="flex flex-wrap items-center gap-2">
                                 <span className="hd-badge hd-badge-muted">{MEMBER_LABEL[m.teamMember]}</span>
                                 <span className="text-sm">{m.name}</span>
                                 <span className="text-xs text-muted break-all">{m.email}</span>
                                 <EmailBadge status={m.emailStatus} />
                               </li>
                             ))}
+                            {team.members.length < 2 && (
+                              <li className="text-xs text-muted">Waiting for a teammate to join</li>
+                            )}
                           </ul>
                           {rowNotice?.teamId === team.id && (
                             <p className={`mt-2 text-xs ${rowNotice.kind === 'ok' ? 'text-ok' : 'text-bad'}`} role="status">

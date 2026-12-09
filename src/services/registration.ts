@@ -16,6 +16,7 @@ export interface RegisteredTeam {
   teamCode: string;
   name: string;
   status: string;
+  source: 'ADMIN' | 'SIGNUP';
   createdAt: string | null;
   members: RegisteredMember[];
 }
@@ -51,7 +52,29 @@ export interface BulkImportResult {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
+export interface SignupSettings {
+  signupsOpen: boolean;
+  requireEmailVerification: boolean;
+  mailConfigured: boolean;
+  teamlessAccounts?: number;
+}
+
 export const registrationService = {
+  getSignupSettings(): Promise<SignupSettings> {
+    return apiCall('/api/admin/registrations/settings', { credentials: 'include', cache: 'no-store' });
+  },
+
+  updateSignupSettings(
+    patch: Partial<Pick<SignupSettings, 'signupsOpen' | 'requireEmailVerification'>>,
+  ): Promise<SignupSettings> {
+    return apiCall('/api/admin/registrations/settings', {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(patch),
+    });
+  },
+
   list(): Promise<{ teams: RegisteredTeam[]; mailConfigured: boolean }> {
     return apiCall('/api/admin/registrations', { credentials: 'include', cache: 'no-store' });
   },
