@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { createSession } from '../../_lib/auth';
+import { createSession, setSessionCookie } from '../../_lib/auth';
 import { ApiError, TooManyRequestsError } from '../../_lib/errors';
 import { clearLoginRateLimit, enforceLoginRateLimit } from '../../_lib/rate-limit';
 import { errorResponse } from '../../_lib/response';
@@ -35,15 +35,7 @@ export async function POST(request: Request) {
       { status: 200 },
     );
 
-    response.cookies.set({
-      name: 'session',
-      value: token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    setSessionCookie(response, token);
 
     recordLogin('success', { userId: user.id, teamId: user.teamId });
 

@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
+import type { NextResponse } from 'next/server';
 
 const secretKey = process.env.JWT_SECRET;
 
@@ -28,4 +29,17 @@ export async function verifySession(token: string) {
   const { payload } = await jwtVerify(token, secret);
 
   return payload as SessionPayload;
+}
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+export function setSessionCookie(response: NextResponse, token: string) {
+  response.cookies.set({
+    name: 'session',
+    value: token,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
 }
