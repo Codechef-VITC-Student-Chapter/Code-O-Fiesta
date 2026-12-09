@@ -1,10 +1,18 @@
 export class ApiError extends Error {
+  // Optional machine-readable reason the client can branch on.
+  public code?: string;
+
   constructor(
     public status: number,
     message: string,
   ) {
     super(message);
     this.name = 'ApiError';
+  }
+
+  withCode(code: string): this {
+    this.code = code;
+    return this;
   }
 }
 
