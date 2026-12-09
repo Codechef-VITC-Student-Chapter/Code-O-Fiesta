@@ -112,6 +112,39 @@ function CodeBlock({
   );
 }
 
+// The panel has no maths renderer, and models still sometimes write LaTeX
+// ($n$, \(n\), $$...$$). Turn it into inline code so it reads cleanly.
+// Fenced blocks and existing inline code are left untouched.
+function latexToCode(text: string): string {
+  return text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+    .map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part
+        .replace(/\$\$([^$]+?)\$\$/g, (_, math: string) => `\`${cleanLatex(math)}\``)
+        .replace(/\\\((.+?)\\\)/g, (_, math: string) => `\`${cleanLatex(math)}\``)
+        .replace(/(^|[^\\$\w])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?![\w$])/g, (_, lead: string, math: string) =>
+          `${lead}\`${cleanLatex(math)}\``,
+        );
+    })
+    .join('');
+}
+
+function cleanLatex(math: string): string {
+  return math
+    .replace(/\\(?:le|leq)\b/g, '<=')
+    .replace(/\\(?:ge|geq)\b/g, '>=')
+    .replace(/\\(?:ne|neq)\b/g, '!=')
+    .replace(/\\times\b/g, '*')
+    .replace(/\\cdot\b/g, '*')
+    .replace(/\\ldots\b|\\dots\b/g, '...')
+    .replace(/\\(?:text|mathrm|mathit|mathbf)\{([^}]*)\}/g, '$1')
+    .replace(/[{}]/g, '')
+    .replace(/\\/g, '')
+    .replace(/`/g, "'")
+    .trim();
+}
+
 function AssistantMarkdown({ text, copyBlocked }: { text: string; copyBlocked: boolean }) {
   return (
     <ReactMarkdown
@@ -132,7 +165,7 @@ function AssistantMarkdown({ text, copyBlocked }: { text: string; copyBlocked: b
         ol: ({ children }) => <ol className="mb-2 list-decimal pl-5">{children}</ol>,
       }}
     >
-      {text}
+      {latexToCode(text)}
     </ReactMarkdown>
   );
 }
