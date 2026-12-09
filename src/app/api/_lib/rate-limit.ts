@@ -87,6 +87,40 @@ export async function enforceAiKeyRateLimit(userId: string) {
   });
 }
 
+// Loose per-IP cap on account creation: a club session shares one network,
+// but a script shouldn't be able to mint thousands of accounts.
+export async function enforceSignupRateLimit(request: Request) {
+  await connectDB();
+  await hit({
+    key: `signup:ip:${getClientIp(request)}`,
+    limit: 100,
+    windowSeconds: 60 * 60,
+    message: 'Too many sign-ups from this network. Please try again later.',
+  });
+}
+
+// Team passwords are short and shared, so guessing them is throttled per account.
+export async function enforceTeamJoinRateLimit(userId: string) {
+  await connectDB();
+  await hit({
+    key: `team-join:${userId}`,
+    limit: 10,
+    windowSeconds: 10 * 60,
+    message: 'Too many attempts to join a team. Please wait a few minutes and try again.',
+  });
+}
+
+// Each request sends an email, so a signed-up account can only ask for a few.
+export async function enforceVerificationEmailRateLimit(userId: string) {
+  await connectDB();
+  await hit({
+    key: `verify-email:${userId}`,
+    limit: 3,
+    windowSeconds: 10 * 60,
+    message: 'Too many verification emails. Please wait a few minutes and check your inbox and spam folder.',
+  });
+}
+
 export async function clearLoginRateLimit(email: string) {
   await RateLimit.deleteOne({ _id: `login:email:${email}` });
 }
