@@ -39,6 +39,7 @@ export type RegisteredTeam = {
   teamCode: string;
   name: string;
   status: string;
+  source: 'ADMIN' | 'SIGNUP';
   createdAt: string | null;
   members: RegisteredMember[];
 };
@@ -70,7 +71,7 @@ export function generatePassword(): string {
   }
 }
 
-function isDuplicateKeyError(error: unknown): boolean {
+export function isDuplicateKeyError(error: unknown): boolean {
   return (error as { code?: number })?.code === 11000;
 }
 
@@ -183,16 +184,32 @@ async function recordDelivery(
 // two admins importing the same file could otherwise create duplicate accounts.
 const REGISTRATION_CLAIM_MS = 2 * 60 * 1000;
 
-function teamNameKey(name: string): string {
+export function teamNameKey(name: string): string {
   return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-async function claimRegistration(input: RegistrationInput) {
-  const keys = [
-    `registration:team:${teamNameKey(input.teamName)}`,
-    `registration:email:${input.members.MEMBER_1.email}`,
-    `registration:email:${input.members.MEMBER_2.email}`,
-  ];
+export function teamClaimKey(teamName: string): string {
+  return `registration:team:${teamNameKey(teamName)}`;
+}
+
+export function emailClaimKey(email: string): string {
+  return `registration:email:${email}`;
+}
+
+function claimRegistration(input: RegistrationInput) {
+  return claimRegistrationKeys([
+    teamClaimKey(input.teamName),
+    emailClaimKey(input.members.MEMBER_1.email),
+    emailClaimKey(input.members.MEMBER_2.email),
+  ]);
+}
+
+/**
+ * Short-lived locks on team names and emails, shared by admin registration and
+ * public sign-up so neither path can create a duplicate while the other runs.
+ * Returns a function that releases the claim.
+ */
+export async function claimRegistrationKeys(keys: string[]) {
   const now = new Date();
   const claimed: string[] = [];
 
@@ -218,7 +235,10 @@ async function claimRegistration(input: RegistrationInput) {
   return () => RateLimit.deleteMany({ _id: { $in: keys } });
 }
 
-async function createTeamWithUniqueCode(name: string) {
+export async function createTeamWithUniqueCode(
+  name: string,
+  extra: { source?: 'ADMIN' | 'SIGNUP'; joinPasswordHash?: string } = {},
+) {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     try {
       return await Team.create({
@@ -227,6 +247,8 @@ async function createTeamWithUniqueCode(name: string) {
         members: [],
         captainId: null,
         status: TeamStatus.ACTIVE,
+        source: extra.source ?? 'ADMIN',
+        ...(extra.joinPasswordHash ? { joinPasswordHash: extra.joinPasswordHash } : {}),
       });
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
@@ -323,6 +345,7 @@ export async function registerTeam(
     teamCode: team.teamCode,
     name: team.name,
     status: team.status ?? TeamStatus.ACTIVE,
+    source: 'ADMIN',
     createdAt: team.get('createdAt')?.toISOString?.() ?? null,
     members: results,
   };
@@ -362,6 +385,7 @@ export async function listRegistrations(): Promise<RegisteredTeam[]> {
     teamCode: team.teamCode,
     name: team.name,
     status: team.status ?? TeamStatus.ACTIVE,
+    source: team.source === 'SIGNUP' ? 'SIGNUP' : 'ADMIN',
     createdAt: (team as { createdAt?: Date }).createdAt?.toISOString() ?? null,
     members: (byTeam.get(String(team._id)) ?? []).sort((a, b) =>
       a.teamMember.localeCompare(b.teamMember),
