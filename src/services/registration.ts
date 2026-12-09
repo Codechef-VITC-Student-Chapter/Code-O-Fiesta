@@ -26,6 +26,29 @@ export interface RegistrationPayload {
   member2: { name: string; email: string };
 }
 
+export interface BulkPreviewRow {
+  row: number;
+  status: 'ready' | 'skipped' | 'invalid';
+  message?: string;
+  teamName: string;
+  member1: { name: string; email: string };
+  member2: { name: string; email: string };
+}
+
+export interface BulkPreview {
+  rows: BulkPreviewRow[];
+  counts: { ready: number; skipped: number; invalid: number };
+  mailConfigured: boolean;
+  loginUrl: string;
+}
+
+export interface BulkImportResult {
+  row: number;
+  ok: boolean;
+  message?: string;
+  team?: RegisteredTeam;
+}
+
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export const registrationService = {
@@ -39,6 +62,26 @@ export const registrationService = {
       credentials: 'include',
       headers: JSON_HEADERS,
       body: JSON.stringify(payload),
+    });
+  },
+
+  previewBulk(csv: string): Promise<BulkPreview> {
+    return apiCall('/api/admin/registrations/bulk/preview', {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ csv }),
+    });
+  },
+
+  importBulk(
+    teams: Array<RegistrationPayload & { row: number }>,
+  ): Promise<{ results: BulkImportResult[] }> {
+    return apiCall('/api/admin/registrations/bulk', {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ teams }),
     });
   },
 

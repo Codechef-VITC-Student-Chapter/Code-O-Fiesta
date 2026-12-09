@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthGuard from '@/app/guards/AuthGuard';
 import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
+import BulkRegistrationImport from '@/components/admin/BulkRegistrationImport';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
 import {
@@ -164,6 +165,7 @@ function RegistrationContent() {
               text: `Could not email: ${failed.map((m) => m.email).join(', ')}. Passwords were rotated — try again.`,
             },
       );
+      await load();
     } catch (err) {
       setRowNotice({ teamId: team.id, kind: 'bad', text: err instanceof Error ? err.message : 'Resend failed' });
     } finally {
@@ -229,6 +231,8 @@ function RegistrationContent() {
             </span>
           </div>
         )}
+
+        <BulkRegistrationImport teams={teams} mailConfigured={mailConfigured} onChanged={load} />
 
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-6 items-start">
           {/* ---------- Registration form ---------- */}
@@ -358,6 +362,7 @@ function RegistrationContent() {
                                 <span className="hd-badge hd-badge-muted">{MEMBER_LABEL[m.teamMember]}</span>
                                 <span className="text-sm">{m.name}</span>
                                 <span className="text-xs text-muted break-all">{m.email}</span>
+                                <EmailBadge status={m.emailStatus} />
                               </li>
                             ))}
                           </ul>
