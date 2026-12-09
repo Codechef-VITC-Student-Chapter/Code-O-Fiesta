@@ -3,13 +3,18 @@ import RateLimit from '@/models/RateLimit';
 
 import { TooManyRequestsError } from './errors';
 
-type Window = { key: string; limit: number; windowSeconds: number };
+type Window = {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+  message?: string;
+};
 
 /**
  * Atomically count one hit against a fixed window and throw once the limit is
  * exceeded. A single upsert per key keeps it safe across instances.
  */
-async function hit({ key, limit, windowSeconds }: Window) {
+async function hit({ key, limit, windowSeconds, message }: Window) {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + windowSeconds * 1000);
 
@@ -43,7 +48,7 @@ async function hit({ key, limit, windowSeconds }: Window) {
       Math.ceil((doc.expiresAt.getTime() - now.getTime()) / 1000),
     );
     throw new TooManyRequestsError(
-      'Too many login attempts. Please wait a few minutes and try again.',
+      message ?? 'Too many login attempts. Please wait a few minutes and try again.',
       retryAfter,
     );
   }
@@ -69,6 +74,17 @@ export async function enforceLoginRateLimit(request: Request, email: string) {
   await connectDB();
   await hit({ key: `login:ip:${getClientIp(request)}`, ...IP_LIMIT });
   await hit({ key: `login:email:${email}`, ...EMAIL_LIMIT });
+}
+
+// Each save makes a call to Google from the server's IP address.
+export async function enforceAiKeyRateLimit(userId: string) {
+  await connectDB();
+  await hit({
+    key: `ai-key:${userId}`,
+    limit: 10,
+    windowSeconds: 10 * 60,
+    message: 'Too many key checks. Please wait a few minutes and try again.',
+  });
 }
 
 export async function clearLoginRateLimit(email: string) {

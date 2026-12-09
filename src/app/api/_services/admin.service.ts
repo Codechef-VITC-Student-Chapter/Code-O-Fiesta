@@ -3,6 +3,7 @@ import Team from '@/models/Team';
 import Round from '@/models/Round';
 import TeamRound from '@/models/TeamRound';
 import Submission from '@/models/Submission';
+import AssistantCounter from '@/models/AssistantCounter';
 import '@/models/User';
 import '@/models/Problem';
 import { RoundStatus, TeamRoundStatus } from '@/constants/event';
@@ -229,6 +230,9 @@ export async function restartRoundGlobally(roundNumber: number) {
 
   // Reset all TeamRounds for this round
   await TeamRound.deleteMany({ roundId: round._id });
+
+  // A restarted round gets fresh hint quotas. Chat logs are kept for audit.
+  await AssistantCounter.deleteMany({ roundNumber });
 
   // Reset round back to UPCOMING then immediately start it
   round.status = RoundStatus.UPCOMING;
