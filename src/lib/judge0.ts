@@ -1,3 +1,5 @@
+import { observeJudge0Call } from '@/app/api/_lib/telemetry';
+
 export const LANGUAGE_IDS: Record<string, number> = {
   cpp: 54, // C++ (GCC 9.2.0)
   java: 62, // Java (OpenJDK 13.0.1)
@@ -61,11 +63,11 @@ export async function submitCode(submission: Judge0Submission, wait: boolean = t
     expected_output: submission.expected_output ? Buffer.from(submission.expected_output).toString('base64') : undefined,
   };
 
-  const response = await fetch(url, {
+  const response = await observeJudge0Call('submit', () => fetch(url, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify(encodedSubmission),
-  });
+  }));
 
   if (!response.ok) {
     let errorDetails = '';
@@ -92,11 +94,11 @@ export async function submitBatch(submissions: Judge0Submission[]): Promise<{ to
     expected_output: sub.expected_output ? Buffer.from(sub.expected_output).toString('base64') : undefined,
   }));
 
-  const response = await fetch(url, {
+  const response = await observeJudge0Call('submit_batch', () => fetch(url, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({ submissions: encodedSubmissions }),
-  });
+  }));
 
   if (!response.ok) {
     let errorDetails = '';
@@ -117,13 +119,36 @@ export async function getBatchSubmissions(tokens: string[]): Promise<{ submissio
   const tokenString = tokens.join(',');
   const url = `${baseUrl}/submissions/batch?tokens=${tokenString}&base64_encoded=true&fields=stdout,stderr,compile_output,message,time,memory,status,token`;
 
-  const response = await fetch(url, {
+  const response = await observeJudge0Call('poll', () => fetch(url, {
     method: 'GET',
     headers: getHeaders(),
-  });
+  }));
 
   if (!response.ok) {
     throw new Error(`Judge0 API error: ${response.statusText}`);
+  }
+
+  return response.json();
+}
+
+export interface Judge0WorkerQueue {
+  queue: string;
+  size: number;
+  available: number;
+  idle: number;
+  working: number;
+  paused: number;
+}
+
+export async function getJudge0Workers(): Promise<Judge0WorkerQueue[]> {
+  const response = await fetch(`${getBaseUrl()}/workers`, {
+    headers: getHeaders(),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Judge0 API error: ${response.status}`);
   }
 
   return response.json();

@@ -10,6 +10,8 @@ import {
   verifySession,
 } from './auth';
 
+import { markUserActive } from './telemetry';
+
 const SESSION_COOKIE_NAME = 'session';
 
 export async function getAuthenticatedUser(
@@ -63,6 +65,10 @@ export async function requireAuthentication(
     if (!user || user.sessionId !== session.sessionId) {
       throw new UnauthorizedError('Session expired. You have logged in from another device.');
     }
+  }
+
+  if (session.role !== UserRole.ADMIN) {
+    markUserActive(session.userId);
   }
 
   return session;

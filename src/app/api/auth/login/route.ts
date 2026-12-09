@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 
 import { createSession } from '../../_lib/auth';
+import { ApiError, TooManyRequestsError } from '../../_lib/errors';
 import { clearLoginRateLimit, enforceLoginRateLimit } from '../../_lib/rate-limit';
 import { errorResponse } from '../../_lib/response';
+import { recordLogin } from '../../_lib/telemetry';
 import { loginUser } from '../../_services/auth.service';
 import { validateLoginInput } from '../../_validators/auth';
 
@@ -43,8 +45,17 @@ export async function POST(request: Request) {
       maxAge: 60 * 60 * 24 * 7,
     });
 
+    recordLogin('success', { userId: user.id, teamId: user.teamId });
+
     return response;
   } catch (error) {
+    recordLogin(
+      error instanceof TooManyRequestsError
+        ? 'rate_limited'
+        : error instanceof ApiError && error.status < 500
+          ? 'rejected'
+          : 'error',
+    );
     return errorResponse(error);
   }
 }

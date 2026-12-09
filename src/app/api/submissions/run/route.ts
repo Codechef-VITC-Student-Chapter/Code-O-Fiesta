@@ -7,6 +7,7 @@ import { RoundStatus } from '@/constants/event';
 import { executeTestCases, calculateVerdict, ExecutionMode } from '../../_services/judge.service';
 import { roundService } from '@/app/api/_services/round.service';
 import { requireAuthentication } from '../../_lib/authorization';
+import { recordCodeRun } from '../../_lib/telemetry';
 
 const COOLDOWN_SECONDS = 5;
 
@@ -171,6 +172,16 @@ export async function POST(request: Request) {
     };
 
     console.log('[RUN TIMINGS]', JSON.stringify(_timings));
+
+    recordCodeRun({
+      userId: session.userId,
+      teamId: session.teamId,
+      language,
+      mode,
+      verdict: mode === 'custom' ? (results[0]?.verdict ?? 'PENDING') : calculateVerdict(results),
+      testCases: testCases.length,
+      judge0Ms: _timings.judge0Ms,
+    });
 
     if (mode === 'custom') {
       const res = results[0];

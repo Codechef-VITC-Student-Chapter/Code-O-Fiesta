@@ -10,6 +10,7 @@ import { submitBatch, LANGUAGE_IDS, Judge0Submission } from '@/lib/judge0';
 import { analyzeSourceCode } from '../../_services/ast.service';
 import { requireAuthentication } from '../../_lib/authorization';
 import { assertSubmissionsNotLocked } from '../../_lib/integrity-lock';
+import { recordSubmission } from '../../_lib/telemetry';
 import {
   incrementRound3SubmissionCount,
 } from '../../_services/round3.service';
@@ -224,6 +225,16 @@ export async function POST(request: Request) {
     if (tokens.length === 0) {
       return NextResponse.json({ error: 'Problem has no configured test cases' }, { status: 400 });
     }
+
+    recordSubmission({
+      submissionId,
+      userId,
+      teamId,
+      problemId,
+      language,
+      round: (round as any).roundNumber,
+      testCases: tokens.length,
+    });
 
     // Cache for polling
     if (!globalThis.submissionCache) {

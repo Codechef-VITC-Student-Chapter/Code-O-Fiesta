@@ -6,6 +6,7 @@ import Submission from '@/models/Submission';
 import Round from '@/models/Round';
 import { getBatchSubmissions, Judge0Result } from '@/lib/judge0';
 import { requireAuthentication } from '@/app/api/_lib/authorization';
+import { recordVerdict } from '@/app/api/_lib/telemetry';
 import { SubmissionVerdict, UserRole } from '@/constants/event';
 import {
   computeRound3Result,
@@ -191,6 +192,17 @@ export async function GET(
         compileOutput: compilerError,
       };
       await dbSubmission.save();
+
+      recordVerdict({
+        submissionId,
+        teamId: dbSubmission.teamId?.toString(),
+        language: dbSubmission.language,
+        verdict: status,
+        testsPassed,
+        totalTests,
+        timeMs: maxTimeMs,
+        memoryKb: maxMemoryKb,
+      });
     }
 
     // 5. Round 3 constraint processing (only on ACCEPTED verdict)
