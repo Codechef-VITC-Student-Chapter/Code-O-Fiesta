@@ -25,6 +25,17 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       JUDGE0_API_URL: ${JUDGE0_API_URL:?set JUDGE0_API_URL in .env}
       JUDGE0_AUTH_TOKEN: ${JUDGE0_AUTH_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_URL: ${APP_URL:-}
+      AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:-}
+      GEMINI_ADMIN_TEST_KEY: ${GEMINI_ADMIN_TEST_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      LOKI_URL: ${LOKI_URL:-}
 
 volumes:
   mongo-data:
