@@ -7,11 +7,21 @@ import {
   type AssistantSettings,
 } from '@/config/assistant';
 
+export type RegistrationSettings = {
+  // Public self-service sign-ups (CTFd style). Off by default so event-day
+  // accounts only come from admin registration.
+  signupsOpen: boolean;
+  // Signed-up accounts must click an emailed link before creating or joining
+  // a team. On by default; needs SMTP.
+  requireEmailVerification: boolean;
+};
+
 export interface IGlobalSettings extends Document {
   strictMode: boolean;
   copyPasteBlocker: boolean;
   maxTabSwitches: number;
   assistant?: AssistantSettings;
+  registration?: RegistrationSettings;
   updatedAt: Date;
   createdAt: Date;
 }
@@ -52,12 +62,21 @@ const AssistantSettingsSchema = new Schema(
   { _id: false },
 );
 
+const RegistrationSettingsSchema = new Schema(
+  {
+    signupsOpen: { type: Boolean, default: false },
+    requireEmailVerification: { type: Boolean, default: true },
+  },
+  { _id: false },
+);
+
 const GlobalSettingsSchema: Schema<IGlobalSettings> = new Schema(
   {
     strictMode: { type: Boolean, default: true },
     copyPasteBlocker: { type: Boolean, default: false },
     maxTabSwitches: { type: Number, default: 5 },
     assistant: { type: AssistantSettingsSchema, default: undefined },
+    registration: { type: RegistrationSettingsSchema, default: undefined },
   },
   {
     timestamps: true,
