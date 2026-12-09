@@ -33,6 +33,20 @@ const TeamSchema = new Schema(
       enum: Object.values(TeamStatus),
       default: TeamStatus.ACTIVE,
     },
+    // ADMIN: created by an organizer (credentials emailed).
+    // SIGNUP: created by a participant through public sign-up.
+    source: {
+      type: String,
+      enum: ['ADMIN', 'SIGNUP'],
+      default: 'ADMIN',
+    },
+    // Set only on SIGNUP teams: the password a teammate needs to join.
+    // Excluded from every query unless explicitly requested.
+    joinPasswordHash: {
+      type: String,
+      select: false,
+      default: undefined,
+    },
   },
   {
     collection: 'teams',
