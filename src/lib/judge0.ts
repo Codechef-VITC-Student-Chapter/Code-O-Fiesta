@@ -15,12 +15,16 @@ export const LANGUAGE_TIME_BONUS: Record<string, number> = {
 };
 
 export interface Judge0Submission {
-  source_code: string;
+  /** Leave out for multi-file programs (language 89), which use additional_files. */
+  source_code?: string;
   language_id: number;
   stdin?: string;
   expected_output?: string;
   cpu_time_limit?: number;
+  wall_time_limit?: number;
   memory_limit?: number;
+  /** Base64 ZIP, already encoded. */
+  additional_files?: string;
 }
 
 export interface Judge0Result {
@@ -58,7 +62,8 @@ export async function submitCode(submission: Judge0Submission, wait: boolean = t
 
   const encodedSubmission = {
     ...submission,
-    source_code: Buffer.from(submission.source_code || '').toString('base64'),
+    source_code:
+      submission.source_code === undefined ? undefined : Buffer.from(submission.source_code).toString('base64'),
     stdin: submission.stdin ? Buffer.from(submission.stdin).toString('base64') : undefined,
     expected_output: submission.expected_output ? Buffer.from(submission.expected_output).toString('base64') : undefined,
   };
