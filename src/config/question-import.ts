@@ -83,6 +83,7 @@ HOW SOLUTIONS ARE JUDGED
 - Output is compared exactly, line by line, after removing trailing spaces and trailing blank lines. So every problem must have exactly ONE correct output per input.
 - Never write "print any valid answer". Never require floating-point output unless the statement fixes the format exactly (for example "rounded to 2 decimal places").
 - Participants may use C, C++, Java, Python, JavaScript or Go.
+- A submission runs the visible test cases, then the hidden test cases, IN THE ORDER YOU LIST THEM, and STOPS AT THE FIRST ONE IT FAILS. So test order decides how far a partly-correct solution gets.
 
 RULES FOR EACH PROBLEM
 1. The statement ("description") is Markdown. Explain the task clearly, give it a short story if you like, and do NOT include the input format, output format, constraints or examples in it, because those have their own fields.
@@ -90,11 +91,22 @@ RULES FOR EACH PROBLEM
 3. "constraints" lists every bound, one per line, for example "1 <= n <= 1000". Use plain text, never LaTeX or $ signs.
 4. "examples": ${QUESTION_LIMITS.minExamples} to ${QUESTION_LIMITS.maxExamples} worked examples, each with an "explanation" that walks through why the output is correct.
 5. "visibleTestCases": ${QUESTION_LIMITS.minVisibleTests} to ${QUESTION_LIMITS.maxVisibleTests} cases participants can run before submitting. Usually the same as the examples.
-6. "hiddenTestCases": ${QUESTION_LIMITS.minHiddenTests} to ${QUESTION_LIMITS.maxHiddenTests} cases used for grading. Cover: the smallest input, the largest values allowed by the constraints, edge cases (zero, negatives, duplicates, all-equal, empty or single-character strings if allowed), and a few random-looking mid-size cases. Every hidden input must obey the constraints exactly.
-7. Keep each test input small enough to write by hand (under about 200 lines). Do not invent huge inputs.
-8. Inputs and outputs are JSON strings: separate lines with \\n, separate values on a line with single spaces, and add no trailing spaces.
-9. "referenceSolution": a correct, simple solution in Python 3.8 (no match statements, no features newer than 3.8) that reads standard input and prints the answer. The import script RUNS this solution on every example and test case and rejects the problem if its output differs from your expected output, so make sure your expected outputs come from actually following the solution's logic.
-10. Titles must be unique, short (under 60 characters) and must not repeat well-known problem names.
+6. "hiddenTestCases": ${QUESTION_LIMITS.minHiddenTests} to ${QUESTION_LIMITS.maxHiddenTests} cases used for grading; aim for 10 to 20. They must be HIGH QUALITY and cover every kind of input the constraints allow. Every case must check something different (no near-duplicates). Think about how a wrong or careless solution would fail and include a case that catches it, for example:
+   - off-by-one errors at the boundaries;
+   - the smallest and largest values allowed (integer overflow when values pass 2^31 - 1 in C, C++ or Java);
+   - zero, negative numbers, duplicates, all-equal values, already-sorted and reverse-sorted input, single-element or single-character input, whenever the constraints allow them;
+   - inputs where a greedy or shortcut idea gives the wrong answer.
+   Every hidden input must obey the constraints exactly.
+7. ORDER THE HIDDEN TEST CASES FROM EASIEST TO HARDEST, because grading stops at the first failure:
+   - first: simple, typical cases like the examples, which any correct idea passes;
+   - then: medium cases with bigger or more varied values;
+   - last: the tricky edge cases (extreme bounds, zero, duplicates, overflow-sized values, special patterns).
+   Never put a tricky edge case before the simple ones.
+8. Give EVERY visible and hidden test case a "reason": one sentence for the organizers explaining what the case checks and why it is placed there (for example "Typical mid-size case, same idea as example 1" or "Upper bound n = 10^9; catches 32-bit overflow"). Participants never see it.
+9. Keep each test input small enough to write by hand (under about 200 lines). Do not invent huge inputs.
+10. Inputs and outputs are JSON strings: separate lines with \\n, separate values on a line with single spaces, and add no trailing spaces.
+11. "referenceSolution": a correct, simple solution in Python 3.8 (no match statements, no features newer than 3.8) that reads standard input and prints the answer. The import script RUNS this solution on every example and test case and rejects the problem if its output differs from your expected output, so make sure your expected outputs come from actually following the solution's logic.
+12. Titles must be unique, short (under 60 characters) and must not repeat well-known problem names.
 
 OUTPUT FORMAT
 Reply with ONE JSON object and nothing else: no Markdown code fences, no commentary before or after. Use exactly these keys:
@@ -115,12 +127,14 @@ Reply with ONE JSON object and nothing else: no Markdown code fences, no comment
         { "input": "123", "output": "6", "explanation": "1 + 2 + 3 = 6." }
       ],
       "visibleTestCases": [
-        { "input": "123", "expectedOutput": "6" }
+        { "input": "123", "expectedOutput": "6", "reason": "Same as example 1, so participants can check their output format." }
       ],
       "hiddenTestCases": [
-        { "input": "1", "expectedOutput": "1" },
-        { "input": "1000000000", "expectedOutput": "1" },
-        { "input": "999999999", "expectedOutput": "81" }
+        { "input": "4527", "expectedOutput": "18", "reason": "Typical case like the example; any correct idea passes." },
+        { "input": "8080808", "expectedOutput": "32", "reason": "Medium case with zeros between digits; catches skipping zeros." },
+        { "input": "1", "expectedOutput": "1", "reason": "Smallest n, a single digit; catches loops that never run." },
+        { "input": "999999999", "expectedOutput": "81", "reason": "Largest digit sum allowed; checks every digit is added." },
+        { "input": "1000000000", "expectedOutput": "1", "reason": "Upper bound n = 10^9 with trailing zeros; edge case kept last." }
       ],
       "cpuTimeLimit": 2,
       "memoryLimit": 128000${round3Block},
@@ -134,5 +148,5 @@ Reply with ONE JSON object and nothing else: no Markdown code fences, no comment
 
 Allowed values: "difficulty" is EASY, MEDIUM or HARD. "topic" is one of ${Object.keys(QUESTION_TOPICS).join(', ')}. "roundNumber" is ${roundNumber}. "cpuTimeLimit" is in seconds (1 to 10) and "memoryLimit" in KB (default 128000).
 
-Before replying, check every expected output by mentally running your reference solution on it. Then return the JSON object with all ${count} problem${count === 1 ? '' : 's'}.`;
+Before replying: check every expected output by mentally running your reference solution on it, check the hidden tests go from easiest to hardest, and check every test case has a "reason". Then return the JSON object with all ${count} problem${count === 1 ? '' : 's'}.`;
 }
