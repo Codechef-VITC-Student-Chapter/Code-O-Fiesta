@@ -16,8 +16,8 @@ export default function ProblemNavigation({
   roundNumber,
   prevProblemId,
   nextProblemId,
-  currentProblemIndex = 1,
-  totalProblems = 3,
+  currentProblemIndex,
+  totalProblems,
   onNavigate,
 }: ProblemNavigationProps) {
   // Only hidden for Round 2 (Relay mode)
@@ -50,7 +50,7 @@ export default function ProblemNavigation({
 
         {/* Counter */}
         <span className="hd-label text-charcoal text-center tabular-nums">
-          Problem {currentProblemIndex} of {totalProblems}
+          {currentProblemIndex && totalProblems ? `Problem ${currentProblemIndex} of ${totalProblems}` : ''}
         </span>
 
         {/* Next Button */}

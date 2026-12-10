@@ -81,6 +81,7 @@ export default function CodingIDE({
     isSolved,
     nextProblemId,
     prevProblemId,
+    problemPosition,
     round3Status,
   } = useProblemState(problemId, roundNumber, !hideProblemStatement);
 
@@ -358,6 +359,7 @@ export default function CodingIDE({
               hideProblemStatement={hideProblemStatement}
               prevProblemId={prevProblemId}
               nextProblemId={nextProblemId}
+              problemPosition={problemPosition}
               submitResult={submitResult}
               submissionCount={submissionHistory.length}
               isSolved={isSolved}

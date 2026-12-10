@@ -16,6 +16,8 @@ export function useProblemState(problemId: string, roundNumber: number, allowPro
   const [isSolved, setIsSolved] = useState(false);
   const [nextProblemId, setNextProblemId] = useState<string | null>(null);
   const [prevProblemId, setPrevProblemId] = useState<string | null>(null);
+  // Where this problem sits in the round's list ("Problem 2 of 3").
+  const [problemPosition, setProblemPosition] = useState<{ index: number; total: number } | null>(null);
   // Round 3 only: the backend-persisted bonus flags for this problem, so the
   // page can show correct statuses immediately on load/refresh — before the
   // participant makes any new submission in this session.
@@ -33,6 +35,7 @@ export function useProblemState(problemId: string, roundNumber: number, allowPro
         setIsSolved(false);
         setPrevProblemId(null);
         setNextProblemId(null);
+        setProblemPosition(null);
         setIsLoading(false);
         return;
       }
@@ -68,6 +71,7 @@ export function useProblemState(problemId: string, roundNumber: number, allowPro
             const nextProb = roundProbs[idx + 1];
             setPrevProblemId(prevProb ? (prevProb.id || (prevProb as any)._id) : null);
             setNextProblemId(nextProb ? (nextProb.id || (nextProb as any)._id) : null);
+            setProblemPosition({ index: idx + 1, total: roundProbs.length });
 
             if (roundNumber === 3) {
               const entry = roundProbs[idx] as any;
@@ -81,6 +85,7 @@ export function useProblemState(problemId: string, roundNumber: number, allowPro
           } else {
             setPrevProblemId(null);
             setNextProblemId(null);
+            setProblemPosition(null);
           }
         }
       } catch (err: any) {
@@ -109,6 +114,7 @@ export function useProblemState(problemId: string, roundNumber: number, allowPro
     isSolved,
     nextProblemId,
     prevProblemId,
+    problemPosition,
     round3Status,
     examples: problem?.examples || [],
     constraints: problem?.constraints || [],
