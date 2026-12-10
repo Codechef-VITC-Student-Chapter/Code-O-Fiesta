@@ -56,8 +56,9 @@ export default function OutputPanel({ runResult, isRunning, errorMsg }: OutputPa
   }
 
   if (runResult.mode === 'custom') {
-    const { status, verdict, stdout, stderr, compileOutput, executionTime, memory } = runResult;
+    const { verdict, stdout, stderr, compileOutput, executionTime, memory, check } = runResult;
     const style = VERDICT_STYLES[verdict] || VERDICT_STYLES.EXECUTED;
+    const checked = check?.state === 'checked' ? check : null;
 
     return (
       <div className="flex flex-col h-full gap-3 font-mono text-xs">
@@ -65,6 +66,11 @@ export default function OutputPanel({ runResult, isRunning, errorMsg }: OutputPa
           <div className="flex items-center gap-3">
             <span className="text-[10px] text-muted uppercase tracking-wider">Status:</span>
             <span className={`font-bold ${style.color}`}>{style.text}</span>
+            {checked && (
+              <span className={`hd-badge ${checked.matches ? 'hd-badge-ok' : 'hd-badge-bad'}`}>
+                {checked.matches ? 'Matches expected output' : 'Differs from expected output'}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-4 text-[10px] text-charcoal">
             <div>Time: <span className="text-ink font-bold tabular-nums">{executionTime} ms</span></div>
@@ -95,6 +101,17 @@ export default function OutputPanel({ runResult, isRunning, errorMsg }: OutputPa
               {stdout || '(no stdout output)'}
             </pre>
           </div>
+          {checked && (
+            <div className="flex flex-col flex-grow shrink-0">
+              <span className="text-[10px] text-muted uppercase font-bold tracking-wider mb-1">Expected Output</span>
+              <pre className="hd-terminal !rounded-[var(--radius-sm)] p-3 font-code text-[12px] whitespace-pre-wrap break-words min-h-[60px]">
+                {checked.expectedOutput || '(empty)'}
+              </pre>
+            </div>
+          )}
+          {check?.state === 'unavailable' && (
+            <p className="hd-alert hd-alert-warn !py-2 !px-3 text-[11px]">{check.message}</p>
+          )}
         </div>
       </div>
     );
