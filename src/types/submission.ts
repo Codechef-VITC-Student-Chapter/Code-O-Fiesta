@@ -49,7 +49,13 @@ export type RunResult =
       compileOutput: string;
       executionTime: number;
       memory: number;
+      /** Present when the round compares custom input with the reference solution. */
+      check?: CustomInputCheck;
     };
+
+export type CustomInputCheck =
+  | { state: 'checked'; expectedOutput: string; matches: boolean }
+  | { state: 'unavailable'; message: string };
 
 export interface SubmissionResult {
   id: string;
