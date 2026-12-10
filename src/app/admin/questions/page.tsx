@@ -7,6 +7,7 @@ import AdminNav from '@/components/admin/AdminNav';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
 import QuestionImportPanel from '@/components/admin/QuestionImportPanel';
+import ProblemJsonFill, { type ProblemFields } from '@/components/admin/ProblemJsonFill';
 
 import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
 
@@ -352,6 +353,13 @@ function AdminQuestionsContent() {
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               <form id="problem-form" onSubmit={handleSave} className="flex flex-col gap-8">
+                <ProblemJsonFill
+                  current={editingProblem}
+                  isNew={!editingProblem._id}
+                  onFill={(fields: ProblemFields) =>
+                    setEditingProblem((prev) => (prev ? { ...prev, ...fields } : prev))
+                  }
+                />
                 
                 {/* Basic Info */}
                 <div className="space-y-4">
