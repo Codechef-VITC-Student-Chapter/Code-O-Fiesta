@@ -13,6 +13,8 @@ const VERDICT_STYLES: Record<Verdict, { color: string; bg: string; text: string 
   ACCEPTED: { color: 'text-[#0f5b31]', bg: 'bg-ok-soft border-ink', text: 'Accepted' },
   WRONG_ANSWER: { color: 'text-[#8f1a10]', bg: 'bg-bad-soft border-ink', text: 'Wrong Answer' },
   TIME_LIMIT_EXCEEDED: { color: 'text-[#6e4a00]', bg: 'bg-warn-soft border-ink', text: 'Time Limit Exceeded' },
+  MEMORY_LIMIT_EXCEEDED: { color: 'text-[#6e4a00]', bg: 'bg-warn-soft border-ink', text: 'Memory Limit Exceeded' },
+  SKIPPED: { color: 'text-charcoal', bg: 'bg-sand border-ink', text: 'Not Run' },
   COMPILATION_ERROR: { color: 'text-[#8f1a10]', bg: 'bg-bad-soft border-ink', text: 'Compilation Error' },
   RUNTIME_ERROR: { color: 'text-[#8f1a10]', bg: 'bg-bad-soft border-ink', text: 'Runtime Error' },
   PENDING: { color: 'text-[#6e4a00]', bg: 'bg-warn-soft border-ink', text: 'Pending' },

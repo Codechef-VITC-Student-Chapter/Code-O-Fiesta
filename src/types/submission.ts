@@ -8,7 +8,16 @@ export type SubmissionStatus =
   | 'runtime_error' 
   | 'compilation_error';
 
-export type Verdict = 'ACCEPTED' | 'WRONG_ANSWER' | 'TIME_LIMIT_EXCEEDED' | 'COMPILATION_ERROR' | 'RUNTIME_ERROR' | 'PENDING' | 'EXECUTED';
+export type Verdict =
+  | 'ACCEPTED'
+  | 'WRONG_ANSWER'
+  | 'TIME_LIMIT_EXCEEDED'
+  | 'MEMORY_LIMIT_EXCEEDED'
+  | 'COMPILATION_ERROR'
+  | 'RUNTIME_ERROR'
+  | 'SKIPPED'
+  | 'PENDING'
+  | 'EXECUTED';
 
 export type TestCaseResult = {
   caseNumber: number;
