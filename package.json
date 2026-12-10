@@ -13,6 +13,7 @@
     "db:reset": "node --import tsx scripts/reset-event.ts",
     "db:indexes": "node --env-file=.env.local --import tsx scripts/create-indexes.ts",
     "round1:active": "node --env-file=.env.local --import tsx scripts/set-round1-active.ts",
+    "questions:prompt": "node --import tsx scripts/question-prompt.ts",
     "admin:create": "node --import tsx scripts/create-admin.ts",
     "monitoring:up": "docker compose --env-file .env.development.local -f docker-compose.monitoring.yml up -d",
     "monitoring:down": "docker compose --env-file .env.development.local -f docker-compose.monitoring.yml down"
