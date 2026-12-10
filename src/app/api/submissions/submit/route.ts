@@ -6,7 +6,8 @@ import Submission from '@/models/Submission';
 import Problem from '@/models/Problem';
 import Round from '@/models/Round';
 import TeamRound from '@/models/TeamRound';
-import { submitBatch, LANGUAGE_IDS, Judge0Submission } from '@/lib/judge0';
+import { LANGUAGE_IDS } from '@/lib/judge0';
+import { encodeBundleRef, startBundle } from '../../_services/judge-bundle';
 import { analyzeSourceCode } from '../../_services/ast.service';
 import { requireAuthentication } from '../../_lib/authorization';
 import { assertSubmissionsNotLocked } from '../../_lib/integrity-lock';
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
 
     let submissionId = `sub_${Date.now()}`;
     let tokens: string[] = [];
+    let testCaseCount = 0;
     let problemDetails: any = null;
 
     // ── AST Analysis (Round 3 only) ────────────────────────────────────────
@@ -143,17 +145,22 @@ export async function POST(request: Request) {
             }));
 
         if (testsToRun.length > 0) {
-          const submissions: Judge0Submission[] = testsToRun.map((tc: any) => ({
-            source_code: code,
-            language_id: languageId,
-            stdin: tc.input || '',
-            expected_output: tc.expectedOutput || '',
-            cpu_time_limit: problem.cpuTimeLimit || 2.0,
-            memory_limit: problem.memoryLimit || 128000,
-          }));
-
-          const batchResult = await submitBatch(submissions);
-          tokens = batchResult.map((res) => res.token);
+          // One Judge0 job compiles once and runs every test, stopping at
+          // the first one that fails.
+          const job = await startBundle({
+            sourceCode: code,
+            language,
+            tests: testsToRun.map((tc: any) => ({
+              input: tc.input || '',
+              expectedOutput: tc.expectedOutput || '',
+            })),
+            cpuTimeLimit: problem.cpuTimeLimit || 2.0,
+            memoryLimit: problem.memoryLimit || 128000,
+            stopOnFirstFailure: true,
+            captureOutput: 'failure',
+          });
+          tokens = [encodeBundleRef(job)];
+          testCaseCount = job.total;
         }
       }
     }
@@ -233,7 +240,7 @@ export async function POST(request: Request) {
       problemId,
       language,
       round: (round as any).roundNumber,
-      testCases: tokens.length,
+      testCases: testCaseCount,
     });
 
     // Cache for polling
