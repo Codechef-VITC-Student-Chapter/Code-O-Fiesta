@@ -1,0 +1,132 @@
+{
+  "format": "code-o-fiesta/questions@1",
+  "problems": [
+    {
+      "title": "Bloom Count in the Spiral Garden",
+      "description": "A gardener plants a spiral of flower beds. Bed 0 has **0** blooms and bed 1 has **1** bloom. From then on, every new bed has as many blooms as the two beds before it combined.\n\nSo the bloom counts go 0, 1, 1, 2, 3, 5, 8, 13, ... and in general:\n\n- F(0) = 0\n- F(1) = 1\n- F(n) = F(n - 1) + F(n - 2) for n >= 2\n\nGiven a bed number n, find how many blooms bed n has.",
+      "difficulty": "EASY",
+      "roundNumber": 1,
+      "topic": "BASIC_MATH_NUMBERS",
+      "constraints": "0 <= n <= 90",
+      "inputFormat": "A single integer n.",
+      "outputFormat": "Print a single integer: F(n), the number of blooms in bed n.",
+      "examples": [
+        {
+          "input": "7",
+          "output": "13",
+          "explanation": "The sequence goes 0, 1, 1, 2, 3, 5, 8, 13. Counting from position 0, position 7 holds 13."
+        },
+        {
+          "input": "10",
+          "output": "55",
+          "explanation": "Continuing the sequence: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55. Position 10 holds 55."
+        },
+        {
+          "input": "0",
+          "output": "0",
+          "explanation": "Bed 0 is the very first bed, which has 0 blooms by definition."
+        }
+      ],
+      "visibleTestCases": [
+        {
+          "input": "7",
+          "expectedOutput": "13",
+          "reason": "Same as example 1, so participants can check their output format."
+        },
+        {
+          "input": "10",
+          "expectedOutput": "55",
+          "reason": "Same as example 2; confirms counting starts at bed 0, not bed 1."
+        },
+        {
+          "input": "0",
+          "expectedOutput": "0",
+          "reason": "Same as example 3; shows participants that n = 0 is allowed and its answer is 0."
+        }
+      ],
+      "hiddenTestCases": [
+        {
+          "input": "6",
+          "expectedOutput": "8",
+          "reason": "Typical small case like the examples; any correct idea passes."
+        },
+        {
+          "input": "15",
+          "expectedOutput": "610",
+          "reason": "Small case a little past the examples; checks the loop runs the right number of times."
+        },
+        {
+          "input": "20",
+          "expectedOutput": "6765",
+          "reason": "Typical mid-size case; catches a sequence started as 1, 1 instead of 0, 1 (which would print F(21))."
+        },
+        {
+          "input": "30",
+          "expectedOutput": "832040",
+          "reason": "Medium case; naive double recursion still finishes, so only the logic is checked."
+        },
+        {
+          "input": "40",
+          "expectedOutput": "102334155",
+          "reason": "Larger medium case; exponential recursion without memoization starts to time out here."
+        },
+        {
+          "input": "46",
+          "expectedOutput": "1836311903",
+          "reason": "Largest answer that still fits a signed 32-bit int; correct int solutions pass."
+        },
+        {
+          "input": "2",
+          "expectedOutput": "1",
+          "reason": "First bed computed by the rule (0 + 1); catches loops that are off by one at the start."
+        },
+        {
+          "input": "1",
+          "expectedOutput": "1",
+          "reason": "Base case n = 1; catches code that only special-cases n = 0."
+        },
+        {
+          "input": "0",
+          "expectedOutput": "0",
+          "reason": "Smallest n; catches loops that run once even when n = 0."
+        },
+        {
+          "input": "47",
+          "expectedOutput": "2971215073",
+          "reason": "First answer above 2^31 - 1; catches 32-bit int overflow in C, C++, Java and Go."
+        },
+        {
+          "input": "64",
+          "expectedOutput": "10610209857723",
+          "reason": "Answer above 2^40; catches solutions that switch to unsigned 32-bit types instead of 64-bit."
+        },
+        {
+          "input": "78",
+          "expectedOutput": "8944394323791464",
+          "reason": "Largest answer below 2^53; JavaScript Number is still exact here."
+        },
+        {
+          "input": "79",
+          "expectedOutput": "14472334024676221",
+          "reason": "First answer above 2^53; catches JavaScript Number and Binet's formula losing precision."
+        },
+        {
+          "input": "89",
+          "expectedOutput": "1779979416004714189",
+          "reason": "Second-largest n; checks exact 64-bit arithmetic near the top of the range."
+        },
+        {
+          "input": "90",
+          "expectedOutput": "2880067194370816120",
+          "reason": "Upper bound n = 90; answer is close to the 64-bit limit, so it is kept last."
+        }
+      ],
+      "cpuTimeLimit": 1,
+      "memoryLimit": 128000,
+      "referenceSolution": {
+        "language": "python",
+        "code": "n = int(input().strip())\na, b = 0, 1\nfor _ in range(n):\n    a, b = b, a + b\nprint(a)\n"
+      }
+    }
+  ]
+}
