@@ -240,7 +240,11 @@ export function buildBundleSubmission(params: BundleParams): { submission: Judge
       language_id: MULTI_FILE_LANGUAGE_ID,
       additional_files: zipFiles(files),
       stdin: JSON.stringify(manifest),
-      cpu_time_limit: Math.min(testCount * cpuPerTest + 1, max.cpu),
+      // The runner stops a test once it passes its limit, but only at the
+      // next whole second plus one (RLIMIT_CPU), so budget that per test.
+      // Otherwise a few slow tests use up the job's time and the job is
+      // stopped before the runner can report them.
+      cpu_time_limit: Math.min(testCount * (Math.floor(cpuPerTest) + 2) + 1, max.cpu),
       wall_time_limit: Math.min(testCount * wallPerTest + 2, max.wall),
       memory_limit: Math.min(memoryKb + RUNNER_MEMORY_OVERHEAD_KB, max.memoryKb),
     },
