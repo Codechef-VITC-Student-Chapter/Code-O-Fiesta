@@ -6,3 +6,6 @@ TechnoVIT-CP Event having 3 Fun interactive rounds.
 - [How code is judged](docs/judging.md): compile-once judging with Judge0,
   stopping at the first failing test, verdicts, the Judge0 limits to
   configure, and how to check it with the self-test and the k6 load test.
+- [Load testing](loadtest/README.md): practice problems with 15 test cases
+  each, 100 simulated participants with k6, and the cleanup scripts to run
+  before the contest.
