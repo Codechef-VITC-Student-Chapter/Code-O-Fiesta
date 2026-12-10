@@ -42,6 +42,7 @@ function IntegrityContent() {
       'TAB_HIDDEN': 'Switched Tabs',
       'WINDOW_BLUR': 'Clicked Outside',
       'FULLSCREEN_EXIT': 'Exited Fullscreen',
+      'PAGE_RELOAD': 'Reloaded While Away',
     };
     return reasons.map(r => map[r] || r).join(', ');
   };
@@ -483,6 +484,7 @@ function IntegrityContent() {
                                                       'TAB_HIDDEN': 'Switched Tabs',
                                                       'WINDOW_BLUR': 'Clicked Outside',
                                                       'FULLSCREEN_EXIT': 'Exited Fullscreen',
+                                                      'PAGE_RELOAD': 'Reloaded While Away',
                                                     };
                                                     return (
                                                       <span key={idx} className="hd-badge hd-badge-lilac">

@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   try {
     const session = await requireAuthentication(request);
     await connectDB();
-    const status = await ParticipantIntegrity.findOne({ userId: session.userId }).select('isSubmissionsLocked awaySessionCount').lean();
+    const status = await ParticipantIntegrity.findOne({ userId: session.userId }).select('isSubmissionsLocked awaySessionCount currentlyAway currentAwayStartedAt').lean();
     
     let isDisqualified = false;
     if (session.teamId) {
@@ -21,6 +21,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ 
       isSubmissionsLocked: status?.isSubmissionsLocked || false,
       awaySessionCount: status?.awaySessionCount || 0,
+      // An away session that started on an earlier page load and hasn't ended,
+      // e.g. the participant left fullscreen and then reloaded. The IDE resumes
+      // it so a reload can't erase a tab switch.
+      openAwaySessionStartedAt:
+        status?.currentlyAway && status.currentAwayStartedAt
+          ? new Date(status.currentAwayStartedAt).toISOString()
+          : null,
       isDisqualified,
     });
   } catch (error: any) {

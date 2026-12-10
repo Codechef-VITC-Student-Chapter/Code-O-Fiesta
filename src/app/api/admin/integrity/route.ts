@@ -72,6 +72,10 @@ export async function POST(request: Request) {
       // after "Mark Reviewed", hiding that button.
       participant.isSubmissionsLocked = false;
       participant.awaySessionCount = 0; // so they aren't re-locked on the next switch
+      // Drop any away session still open from before the review, so the IDE
+      // doesn't resume and count it on the participant's next page load.
+      participant.currentlyAway = false;
+      participant.currentAwayStartedAt = undefined;
       if (note) {
         participant.notes.push({ adminId: session.userId as any, note });
       }
@@ -101,6 +105,8 @@ export async function POST(request: Request) {
     } else if (action === 'RELEASE_SUBMISSIONS') {
       participant.isSubmissionsLocked = false;
       participant.awaySessionCount = 0; // Reset so they don't immediately get locked again
+      participant.currentlyAway = false;
+      participant.currentAwayStartedAt = undefined;
       await participant.save();
       
       await IntegrityLog.create({

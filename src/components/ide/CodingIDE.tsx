@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 
 // Hooks
 import { useProblemState } from '@/hooks/useProblemState';
@@ -113,6 +114,7 @@ export default function CodingIDE({
   // 3. UI and layout states
   const [splitWidth, setSplitWidth] = useState(40); // left panel width %
   const [isLgScreen, setIsLgScreen] = useState(true);
+  const router = useRouter();
   const [mobileTab, setMobileTab] = useState<'problem' | 'code'>('problem');
   const [consoleTab, setConsoleTab] = useState<'input' | 'output' | 'verdict'>('input');
   const [showFullVerdict, setShowFullVerdict] = useState(false);
@@ -361,8 +363,11 @@ export default function CodingIDE({
               isSolved={isSolved}
               round3Status={round3Status}
               onNavigate={(id) => {
-                // Navigate to next/prev problem using dynamic round path
-                window.location.href = `/round-${roundNumber}/problem/${id}`;
+                // Client-side navigation keeps the browser in fullscreen. A full
+                // page load (window.location) always exits it, which the
+                // integrity monitor recorded as a tab switch. Each round page
+                // keys the IDE by problemId, so the next problem mounts fresh.
+                router.push(`/round-${roundNumber}/problem/${id}`);
               }}
               onUseAsInput={(text) => {
                 setCustomInput(text);
