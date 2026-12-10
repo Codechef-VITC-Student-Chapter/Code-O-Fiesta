@@ -12,7 +12,8 @@ export const QUESTION_LIMITS = {
   maxExamples: 5,
   minVisibleTests: 1,
   maxVisibleTests: 10,
-  minHiddenTests: 3,
+  // Every problem, however simple, needs at least this many hidden tests.
+  minHiddenTests: 15,
   maxHiddenTests: 40,
   maxTestBytes: 64 * 1024,
 } as const;
@@ -91,7 +92,7 @@ RULES FOR EACH PROBLEM
 3. "constraints" lists every bound, one per line, for example "1 <= n <= 1000". Use plain text, never LaTeX or $ signs.
 4. "examples": ${QUESTION_LIMITS.minExamples} to ${QUESTION_LIMITS.maxExamples} worked examples, each with an "explanation" that walks through why the output is correct.
 5. "visibleTestCases": ${QUESTION_LIMITS.minVisibleTests} to ${QUESTION_LIMITS.maxVisibleTests} cases participants can run before submitting. Usually the same as the examples.
-6. "hiddenTestCases": ${QUESTION_LIMITS.minHiddenTests} to ${QUESTION_LIMITS.maxHiddenTests} cases used for grading; aim for 10 to 20. They must be HIGH QUALITY and cover every kind of input the constraints allow. Every case must check something different (no near-duplicates). Think about how a wrong or careless solution would fail and include a case that catches it, for example:
+6. "hiddenTestCases": ${QUESTION_LIMITS.minHiddenTests} to ${QUESTION_LIMITS.maxHiddenTests} cases used for grading. You MUST write AT LEAST ${QUESTION_LIMITS.minHiddenTests} hidden test cases for every problem, no matter how simple it is; problems with fewer are rejected by the import script. Aim for ${QUESTION_LIMITS.minHiddenTests} to 25. If the problem is so simple that edge cases run out, add more varied typical and medium cases (different sizes, digit patterns, value ranges, positions of the answer) instead of repeating one. They must be HIGH QUALITY and cover every kind of input the constraints allow. Every case must check something different (no near-duplicates). Think about how a wrong or careless solution would fail and include a case that catches it, for example:
    - off-by-one errors at the boundaries;
    - the smallest and largest values allowed (integer overflow when values pass 2^31 - 1 in C, C++ or Java);
    - zero, negative numbers, duplicates, all-equal values, already-sorted and reverse-sorted input, single-element or single-character input, whenever the constraints allow them;
@@ -109,7 +110,7 @@ RULES FOR EACH PROBLEM
 12. Titles must be unique, short (under 60 characters) and must not repeat well-known problem names.
 
 OUTPUT FORMAT
-Reply with ONE JSON object and nothing else: no Markdown code fences, no commentary before or after. Use exactly these keys:
+Reply with ONE JSON object and nothing else: no Markdown code fences, no commentary before or after. Use exactly these keys (the example below is shortened to 5 hidden test cases to save space; yours must have at least ${QUESTION_LIMITS.minHiddenTests}):
 
 {
   "format": "${QUESTION_FILE_FORMAT}",
@@ -148,5 +149,5 @@ Reply with ONE JSON object and nothing else: no Markdown code fences, no comment
 
 Allowed values: "difficulty" is EASY, MEDIUM or HARD. "topic" is one of ${Object.keys(QUESTION_TOPICS).join(', ')}. "roundNumber" is ${roundNumber}. "cpuTimeLimit" is in seconds (1 to 10) and "memoryLimit" in KB (default 128000).
 
-Before replying: check every expected output by mentally running your reference solution on it, check the hidden tests go from easiest to hardest, and check every test case has a "reason". Then return the JSON object with all ${count} problem${count === 1 ? '' : 's'}.`;
+Before replying: count the hidden test cases of every problem and make sure there are at least ${QUESTION_LIMITS.minHiddenTests}, check every expected output by mentally running your reference solution on it, check the hidden tests go from easiest to hardest, and check every test case has a "reason". Then return the JSON object with all ${count} problem${count === 1 ? '' : 's'}.`;
 }
