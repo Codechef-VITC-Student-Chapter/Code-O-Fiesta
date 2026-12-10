@@ -26,7 +26,17 @@ export async function getAuthenticatedUser() {
     await connectDB();
     const session = await verifySession(sessionToken);
     const user = await User.findById(session.userId).lean();
-    return user ?? null;
+    // Same single-device rule as requireAuthentication.
+    if (
+      !user ||
+      !session.sessionId ||
+      user.sessionId !== session.sessionId ||
+      !user.isActive ||
+      user.role !== session.role
+    ) {
+      return null;
+    }
+    return user;
   } catch {
     return null;
   }

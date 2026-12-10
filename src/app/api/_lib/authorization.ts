@@ -55,16 +55,22 @@ export async function requireAuthentication(
     throw new UnauthorizedError();
   }
 
-  // Enforce single device login
-  if (session.sessionId) {
-    const User = (await import('@/models/User')).default;
-    const connectDB = (await import('@/lib/db')).default;
-    await connectDB();
-    const user = await User.findById(session.userId).select('sessionId').lean();
-    
-    if (!user || user.sessionId !== session.sessionId) {
-      throw new UnauthorizedError('Session expired. You have logged in from another device.');
-    }
+  // Single device per account: the session must still be the one on record.
+  // It stops matching after logout or when an admin signs the account out.
+  // Deactivated or demoted accounts lose access at once, too.
+  const User = (await import('@/models/User')).default;
+  const connectDB = (await import('@/lib/db')).default;
+  await connectDB();
+  const user = await User.findById(session.userId).select('sessionId isActive role').lean();
+
+  if (
+    !session.sessionId ||
+    !user ||
+    user.sessionId !== session.sessionId ||
+    !user.isActive ||
+    user.role !== session.role
+  ) {
+    throw new UnauthorizedError('Your session has ended. Please sign in again.');
   }
 
   if (session.role !== UserRole.ADMIN) {
