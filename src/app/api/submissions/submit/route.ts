@@ -132,10 +132,11 @@ export async function POST(request: Request) {
       const problem = await Problem.findById(problemId);
       if (problem) {
         problemDetails = problem;
+        // Only input and expected output go to the judge (not admin notes).
         const testCases = [
           ...(problem.visibleTestCases || []),
           ...(problem.hiddenTestCases || []),
-        ];
+        ].map((tc) => ({ input: tc.input, expectedOutput: tc.expectedOutput }));
         const testsToRun =
           testCases.length > 0
             ? testCases

@@ -30,6 +30,14 @@ const TestCaseSchema = new Schema(
       type: String,
       required: true,
     },
+    // Admin-only note on what this case checks and why it sits where it does.
+    // Never sent to participants or to Judge0.
+    reason: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: undefined,
+    },
   },
   { _id: false, strict: true },
 );

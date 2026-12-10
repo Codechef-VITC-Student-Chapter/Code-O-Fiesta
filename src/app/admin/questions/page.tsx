@@ -15,6 +15,8 @@ import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
 interface TestCase {
   input: string;
   expectedOutput: string;
+  // Admin-only note: what this case checks and why it is placed here.
+  reason?: string;
 }
 
 interface Example {
@@ -205,7 +207,7 @@ function AdminQuestionsContent() {
       if (!prev) return null;
       const newItem = arrayField === 'examples' 
         ? { input: '', output: '', explanation: '' }
-        : { input: '', expectedOutput: '' };
+        : { input: '', expectedOutput: '', reason: '' };
       
       return { ...prev, [arrayField]: [...prev[arrayField], newItem] as any };
     });
@@ -593,7 +595,7 @@ function AdminQuestionsContent() {
                   </div>
                   
                   {editingProblem.visibleTestCases.map((tc, idx) => (
-                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
+                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
                       <button type="button" onClick={() => removeArrayItem('visibleTestCases', idx)} aria-label="Remove visible test case" className="hd-icon-btn absolute top-2 right-2 hover:text-bad">
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                       </button>
@@ -604,6 +606,10 @@ function AdminQuestionsContent() {
                       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                         <label className="hd-label text-muted">Expected Output</label>
                         <textarea value={tc.expectedOutput} onChange={(e) => updateArrayItem('visibleTestCases', idx, 'expectedOutput', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
+                      </div>
+                      <div className="basis-full flex flex-col gap-1.5">
+                        <label className="hd-label text-muted">Why this test (admins only)</label>
+                        <textarea value={tc.reason ?? ''} onChange={(e) => updateArrayItem('visibleTestCases', idx, 'reason', e.target.value)} rows={1} maxLength={1000} placeholder="What it checks and why it sits at this position" className="hd-input min-h-0 px-2.5 py-2 text-sm" />
                       </div>
                     </div>
                   ))}
@@ -620,7 +626,7 @@ function AdminQuestionsContent() {
                   </div>
                   
                   {editingProblem.hiddenTestCases.map((tc, idx) => (
-                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
+                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
                       <button type="button" onClick={() => removeArrayItem('hiddenTestCases', idx)} aria-label="Remove hidden test case" className="hd-icon-btn absolute top-2 right-2 hover:text-bad">
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                       </button>
@@ -631,6 +637,10 @@ function AdminQuestionsContent() {
                       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                         <label className="hd-label text-muted">Expected Output</label>
                         <textarea value={tc.expectedOutput} onChange={(e) => updateArrayItem('hiddenTestCases', idx, 'expectedOutput', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
+                      </div>
+                      <div className="basis-full flex flex-col gap-1.5">
+                        <label className="hd-label text-muted">Why this test (admins only)</label>
+                        <textarea value={tc.reason ?? ''} onChange={(e) => updateArrayItem('hiddenTestCases', idx, 'reason', e.target.value)} rows={1} maxLength={1000} placeholder="What it checks and why it sits at this position" className="hd-input min-h-0 px-2.5 py-2 text-sm" />
                       </div>
                     </div>
                   ))}

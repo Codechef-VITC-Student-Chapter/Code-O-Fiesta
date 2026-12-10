@@ -130,7 +130,7 @@ export async function POST(request: Request) {
             // Priority: visibleTestCases then examples
             const visible = problem.visibleTestCases || [];
             if (visible.length > 0) {
-              testCases = visible;
+              testCases = visible.map((tc) => ({ input: tc.input, expectedOutput: tc.expectedOutput }));
             } else if (problem.examples && problem.examples.length > 0) {
               testCases = problem.examples.map(ex => ({
                 input: ex.input,

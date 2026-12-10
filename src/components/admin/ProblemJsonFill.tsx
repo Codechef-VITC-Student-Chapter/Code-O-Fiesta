@@ -9,7 +9,7 @@ import {
   type QuestionTopic,
 } from '@/config/question-import';
 
-type TestCase = { input: string; expectedOutput: string };
+type TestCase = { input: string; expectedOutput: string; reason?: string };
 type Example = { input: string; output: string; explanation: string };
 
 /** The editable fields of a problem that a pasted JSON can fill. */

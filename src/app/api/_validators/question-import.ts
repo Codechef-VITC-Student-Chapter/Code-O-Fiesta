@@ -31,6 +31,8 @@ const exampleSchema = z.object({
 const testCaseSchema = z.object({
   input: testText('Test input'),
   expectedOutput: testText('Expected output').refine((v) => v.trim().length > 0, 'Expected output is empty'),
+  // Admin-only justification for the case.
+  reason: z.string().trim().max(1000, 'Test reason must be at most 1000 characters').optional(),
 });
 
 export const importedProblemSchema = z.object({
