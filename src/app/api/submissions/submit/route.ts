@@ -17,6 +17,7 @@ import {
 } from '../../_services/round3.service';
 import { RoundStatus } from '@/constants/event';
 import { roundService } from '@/app/api/_services/round.service';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 declare global {
   var submissionCache:
@@ -40,6 +41,9 @@ declare global {
 
 export async function POST(request: Request) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     // ── Auth ──────────────────────────────────────────────────────────────
     const session = await requireAuthentication(request);
     const userId = session.userId;

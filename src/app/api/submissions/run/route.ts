@@ -8,6 +8,7 @@ import { executeTestCases, calculateVerdict, compareOutputs, ExecutionMode } fro
 import { roundService } from '@/app/api/_services/round.service';
 import { requireAuthentication } from '../../_lib/authorization';
 import { recordCodeRun } from '../../_lib/telemetry';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 const COOLDOWN_SECONDS = 5;
 
@@ -107,6 +108,9 @@ export async function POST(request: Request) {
   const t0 = performance.now();
   
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     // ── Authentication ─────────────────────────────────────────────────────
     // requireAuthentication throws UnauthorizedError (401) if no valid session
     // exists, preventing anonymous code execution on the Judge0 cluster.

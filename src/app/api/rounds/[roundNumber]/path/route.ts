@@ -13,16 +13,20 @@ import {
   buildSafeProblem,
   PATH_TO_TOPIC,
 } from '@/app/api/_services/problem.service';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 // ── GET /api/rounds/1/path ─────────────────────────────────────────────────
 // Returns whether the authenticated team has already locked a Round 1 path.
 // The maze page calls this on mount so the backend — not localStorage — is
 // the single source of truth for the path-lock guard.
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ roundNumber: string }> }
 ) {
   try {
+    const blocked = await blockMobileDevice(req);
+    if (blocked) return blocked;
+
     const { roundNumber } = await params;
 
     if (roundNumber !== '1') {
@@ -68,10 +72,13 @@ export async function GET(
 // ── POST /api/rounds/1/path ────────────────────────────────────────────────
 // Locks the selected path for the team. Returns 409 if already locked.
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ roundNumber: string }> }
 ) {
   try {
+    const blocked = await blockMobileDevice(req);
+    if (blocked) return blocked;
+
     const { roundNumber } = await params;
 
     if (roundNumber !== '1') {
@@ -142,7 +149,7 @@ export async function POST(
       );
     }
 
-    const body = await _req.json().catch(() => ({}));
+    const body = await req.json().catch(() => ({}));
     let selectedPath;
     try {
       selectedPath = validateRound1Path(body?.path);

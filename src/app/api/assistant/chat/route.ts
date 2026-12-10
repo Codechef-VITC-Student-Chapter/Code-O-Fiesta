@@ -5,11 +5,15 @@ import { errorResponse, successResponse } from '../../_lib/response';
 import { AssistantError, runChat } from '../../_services/assistant.service';
 import { chatRequestSchema } from '../../_validators/assistant';
 import { RoundRequestError } from '../../_validators/round';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     const session = await requireAuthentication(request);
     const parsed = chatRequestSchema.safeParse(await request.json().catch(() => null));
 
