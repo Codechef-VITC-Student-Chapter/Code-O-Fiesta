@@ -30,6 +30,8 @@ export default function SubmissionHistory({ history, onRestoreCode }: Submission
         return <span className="hd-badge hd-badge-bad">WA</span>;
       case 'time_limit_exceeded':
         return <span className="hd-badge hd-badge-warn">TLE</span>;
+      case 'memory_limit_exceeded':
+        return <span className="hd-badge hd-badge-warn">MLE</span>;
       case 'compilation_error':
         return <span className="hd-badge hd-badge-bad">CE</span>;
       case 'runtime_error':
