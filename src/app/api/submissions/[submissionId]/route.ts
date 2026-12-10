@@ -4,8 +4,14 @@ import { Types } from 'mongoose';
 import connectDB from '@/lib/db';
 import Submission from '@/models/Submission';
 import Round from '@/models/Round';
-import { getBatchSubmissions, Judge0Result } from '@/lib/judge0';
+import { getBatchSubmissions } from '@/lib/judge0';
+import {
+  decodeBundleRef,
+  parseBundleResult,
+  type BundleCaseStatus,
+} from '@/app/api/_services/judge-bundle';
 import { requireAuthentication } from '@/app/api/_lib/authorization';
+import { recordVerdict } from '@/app/api/_lib/telemetry';
 import { SubmissionVerdict, UserRole } from '@/constants/event';
 import {
   computeRound3Result,
@@ -42,6 +48,14 @@ function mapJudge0StatusToIDEStatus(statusId: number): string {
   if (statusId >= 7 && statusId <= 12) return 'runtime_error';
   return 'wrong_answer';
 }
+
+const BUNDLE_STATUS_TO_IDE: Partial<Record<BundleCaseStatus, string>> = {
+  WRONG_ANSWER: 'wrong_answer',
+  TIME_LIMIT_EXCEEDED: 'time_limit_exceeded',
+  MEMORY_LIMIT_EXCEEDED: 'memory_limit_exceeded',
+  RUNTIME_ERROR: 'runtime_error',
+  COMPILATION_ERROR: 'compilation_error',
+};
 
 function mapToVerdictEnum(status: string): SubmissionVerdict {
   switch (status) {
@@ -124,57 +138,102 @@ export async function GET(
     }
 
     // 3. Poll Judge0
-    const { submissions } = await getBatchSubmissions(tokens);
+    const processingResponse = NextResponse.json({
+      id: submissionId,
+      status: 'processing',
+      testsPassed: 0,
+      totalTests: 0,
+      timeMs: 0,
+      memoryKb: 0,
+      pointsEarned: 0,
+      constraintViolations: [],
+    });
 
     let status = 'accepted';
     let testsPassed = 0;
-    const totalTests = submissions.length;
+    let totalTests = 0;
     let maxTimeMs = 0;
     let maxMemoryKb = 0;
     let compilerError: string | undefined;
     let failedTest: any = null;
+    let judge0StatusId: number | undefined;
 
     const decodeBase64 = (str: string | null) =>
       str ? Buffer.from(str, 'base64').toString('utf-8') : '';
 
-    for (let i = 0; i < submissions.length; i++) {
-      const sub = submissions[i];
-      const subStatus = mapJudge0StatusToIDEStatus(sub.status.id);
+    const bundle = tokens.length === 1 ? decodeBundleRef(tokens[0]) : null;
 
-      const timeMs = parseFloat(sub.time || '0') * 1000;
-      const memKb = sub.memory || 0;
-      if (timeMs > maxTimeMs) maxTimeMs = timeMs;
-      if (memKb > maxMemoryKb) maxMemoryKb = memKb;
+    if (bundle) {
+      // Compile-once job: one Judge0 job with a result line per test, which
+      // stops at the first failing test. Tests after it count as not passed.
+      const { submissions } = await getBatchSubmissions([bundle.token]);
+      const outcome = parseBundleResult(submissions[0], bundle);
+      if (!outcome.finished) return processingResponse;
 
-      if (subStatus === 'processing') {
-        return NextResponse.json({
-          id: submissionId,
-          status: 'processing',
-          testsPassed: 0,
-          totalTests: 0,
-          timeMs: 0,
-          memoryKb: 0,
-          pointsEarned: 0,
-          constraintViolations: [],
-        });
+      judge0StatusId = outcome.judge0StatusId;
+      totalTests = bundle.total;
+      for (const result of outcome.cases) {
+        if (result.timeMs > maxTimeMs) maxTimeMs = result.timeMs;
+        if (result.memoryKb > maxMemoryKb) maxMemoryKb = result.memoryKb;
       }
+      testsPassed = outcome.cases.filter((c) => c.status === 'ACCEPTED' || c.status === 'EXECUTED').length;
 
-      if (subStatus === 'accepted') {
-        testsPassed++;
-      } else if (status === 'accepted') {
-        status = subStatus;
-        if (subStatus === 'compilation_error') {
-          compilerError =
-            decodeBase64(sub.compile_output || sub.stderr || sub.message) || 'Compilation Error';
-        } else if (subStatus === 'runtime_error') {
-          compilerError = decodeBase64(sub.stderr || sub.message) || 'Runtime Error';
-        } else if (subStatus === 'wrong_answer') {
+      if (outcome.compileError !== undefined) {
+        status = 'compilation_error';
+        compilerError = outcome.compileError;
+      } else {
+        const failed = outcome.cases.find(
+          (c) => c.status !== 'ACCEPTED' && c.status !== 'EXECUTED' && c.status !== 'SKIPPED',
+        );
+        if (failed) {
+          status = BUNDLE_STATUS_TO_IDE[failed.status] ?? 'runtime_error';
           failedTest = {
-            index: i + 1,
+            index: failed.index + 1,
             input: 'Hidden Test Case',
             expected: 'Expected Output',
-            actual: decodeBase64(sub.stdout) || '(empty)',
+            actual: failed.output || '(empty)',
           };
+          if (status === 'runtime_error') {
+            compilerError = failed.stderr || failed.detail || 'Runtime Error';
+          } else if (status === 'memory_limit_exceeded' || status === 'time_limit_exceeded') {
+            compilerError = failed.detail;
+          }
+        }
+      }
+    } else {
+      // One Judge0 job per test (submissions made before compile-once).
+      const { submissions } = await getBatchSubmissions(tokens);
+      totalTests = submissions.length;
+      judge0StatusId = submissions[0]?.status?.id;
+
+      for (let i = 0; i < submissions.length; i++) {
+        const sub = submissions[i];
+        const subStatus = mapJudge0StatusToIDEStatus(sub.status.id);
+
+        const timeMs = parseFloat(sub.time || '0') * 1000;
+        const memKb = sub.memory || 0;
+        if (timeMs > maxTimeMs) maxTimeMs = timeMs;
+        if (memKb > maxMemoryKb) maxMemoryKb = memKb;
+
+        if (subStatus === 'processing') return processingResponse;
+
+        if (subStatus === 'accepted') {
+          testsPassed++;
+        } else if (status === 'accepted') {
+          status = subStatus;
+          if (subStatus === 'compilation_error') {
+            compilerError =
+              decodeBase64(sub.compile_output || sub.stderr || sub.message) || 'Compilation Error';
+          } else if (subStatus === 'runtime_error') {
+            compilerError = decodeBase64(sub.stderr || sub.message) || 'Runtime Error';
+          } else if (subStatus === 'wrong_answer') {
+            failedTest = {
+              index: i + 1,
+              input: 'Hidden Test Case',
+              expected: 'Expected Output',
+              actual: decodeBase64(sub.stdout) || '(empty)',
+            };
+          }
         }
       }
     }
@@ -184,13 +243,24 @@ export async function GET(
       dbSubmission.verdict = mapToVerdictEnum(status);
       dbSubmission.judge0 = {
         ...dbSubmission.judge0,
-        statusId: submissions[0]?.status?.id,
+        statusId: judge0StatusId,
         status,
         executionTime: maxTimeMs,
         memory: maxMemoryKb,
         compileOutput: compilerError,
       };
       await dbSubmission.save();
+
+      recordVerdict({
+        submissionId,
+        teamId: dbSubmission.teamId?.toString(),
+        language: dbSubmission.language,
+        verdict: status,
+        testsPassed,
+        totalTests,
+        timeMs: maxTimeMs,
+        memoryKb: maxMemoryKb,
+      });
     }
 
     // 5. Round 3 constraint processing (only on ACCEPTED verdict)

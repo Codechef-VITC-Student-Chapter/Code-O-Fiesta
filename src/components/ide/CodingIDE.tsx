@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 
 // Hooks
 import { useProblemState } from '@/hooks/useProblemState';
@@ -39,6 +40,7 @@ import ErrorState from '@/components/common/ErrorState';
 import ActiveMemberIndicator from '@/components/round2/ActiveMemberIndicator';
 import RelayStatus from '@/components/round2/RelayStatus';
 import StrictModeProtection from './StrictModeProtection';
+import HintAssistant from './HintAssistant';
 
 
 const CodeEditor = dynamic(() => import('./CodeEditor'), { ssr: false });
@@ -79,6 +81,7 @@ export default function CodingIDE({
     isSolved,
     nextProblemId,
     prevProblemId,
+    problemPosition,
     round3Status,
   } = useProblemState(problemId, roundNumber, !hideProblemStatement);
 
@@ -112,6 +115,7 @@ export default function CodingIDE({
   // 3. UI and layout states
   const [splitWidth, setSplitWidth] = useState(40); // left panel width %
   const [isLgScreen, setIsLgScreen] = useState(true);
+  const router = useRouter();
   const [mobileTab, setMobileTab] = useState<'problem' | 'code'>('problem');
   const [consoleTab, setConsoleTab] = useState<'input' | 'output' | 'verdict'>('input');
   const [showFullVerdict, setShowFullVerdict] = useState(false);
@@ -121,6 +125,7 @@ export default function CodingIDE({
   const [isConsoleExpanded, setIsConsoleExpanded] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const [editorResetKey, setEditorResetKey] = useState(0);
+  const [isHintDrawerOpen, setIsHintDrawerOpen] = useState(false);
 
   // 4. Integrity Monitoring
   useIntegrityMonitoring(true, problem?.id as string | undefined || null);
@@ -268,6 +273,16 @@ export default function CodingIDE({
     setLanguage(restoredLang as any);
   };
 
+  // Only compiler and runtime errors reach the assistant. Verdict details such
+  // as a failed hidden test's input and expected output are deliberately left out.
+  const runError =
+    runResult?.mode === 'custom'
+      ? runResult.compileOutput || runResult.stderr
+      : runResult?.cases.find((testCase) => testCase.compileOutput || testCase.stderr)?.compileOutput ||
+        runResult?.cases.find((testCase) => testCase.stderr)?.stderr;
+  const lastError =
+    errorMsg || (runResult ? runError : submitResult?.compilerError) || null;
+
   // Submission controller values bundle
   const controllerValue = {
     runResult,
@@ -331,7 +346,7 @@ export default function CodingIDE({
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row flex-grow overflow-hidden relative">
+        <div className={`flex flex-col lg:flex-row flex-grow overflow-hidden relative ${isHintDrawerOpen ? 'lg:pr-[24rem]' : ''}`}>
           {/* Left panel: Problem description */}
           <div
             style={{ width: isLgScreen ? `${splitWidth}%` : '100%' }}
@@ -344,13 +359,17 @@ export default function CodingIDE({
               hideProblemStatement={hideProblemStatement}
               prevProblemId={prevProblemId}
               nextProblemId={nextProblemId}
+              problemPosition={problemPosition}
               submitResult={submitResult}
               submissionCount={submissionHistory.length}
               isSolved={isSolved}
               round3Status={round3Status}
               onNavigate={(id) => {
-                // Navigate to next/prev problem using dynamic round path
-                window.location.href = `/round-${roundNumber}/problem/${id}`;
+                // Client-side navigation keeps the browser in fullscreen. A full
+                // page load (window.location) always exits it, which the
+                // integrity monitor recorded as a tab switch. Each round page
+                // keys the IDE by problemId, so the next problem mounts fresh.
+                router.push(`/round-${roundNumber}/problem/${id}`);
               }}
               onUseAsInput={(text) => {
                 setCustomInput(text);
@@ -532,6 +551,16 @@ export default function CodingIDE({
             Code
           </button>
         </div>
+
+        <HintAssistant
+          problemId={problemId}
+          roundNumber={roundNumber}
+          code={code}
+          lastError={lastError}
+          editorLocked={isLocked || isSubmissionsLocked}
+          copyBlocked={copyPasteBlocker}
+          onOpenChange={setIsHintDrawerOpen}
+        />
       </div>
       </StrictModeProtection>
     </SubmissionController>

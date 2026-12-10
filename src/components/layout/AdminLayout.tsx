@@ -2,6 +2,7 @@
 
 import React from 'react';
 import HackdayLogo from '@/components/brand/HackdayLogo';
+import DeviceEventAlerts from '@/components/admin/DeviceEventAlerts';
 
 export interface AdminLayoutProps {
   children: React.ReactNode;
@@ -48,6 +49,9 @@ export default function AdminLayout({
       <main className={`flex-1 max-w-[var(--content-max-width)] mx-auto w-full min-w-0 px-4 sm:px-6 lg:px-8 py-6 ${className}`}>
         {children}
       </main>
+
+      {/* Device switches and refused second logins, on every admin page. */}
+      <DeviceEventAlerts />
     </div>
   );
 }

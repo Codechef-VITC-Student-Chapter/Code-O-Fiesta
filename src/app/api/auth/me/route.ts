@@ -5,6 +5,7 @@ import {
   requireAuthentication,
 } from '../../_lib/authorization';
 import { UnauthorizedError } from '../../_lib/errors';
+import { getSignupSettings } from '../../_services/signup.service';
 import {
   errorResponse,
   successResponse,
@@ -22,6 +23,10 @@ export async function GET(request: Request) {
       throw new UnauthorizedError();
     }
 
+    const emailVerified =
+      user.emailVerified !== false ||
+      !(await getSignupSettings()).requireEmailVerification;
+
     return successResponse({
       user: {
         id: user._id.toString(),
@@ -30,6 +35,9 @@ export async function GET(request: Request) {
         role: user.role,
         teamId: user.teamId?.toString() ?? null,
         teamMember: user.teamMember ?? null,
+        // false only while a signed-up account still has to click its email
+        // link (and the admin still requires it).
+        emailVerified,
       },
     });
   } catch (error) {

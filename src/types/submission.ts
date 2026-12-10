@@ -8,7 +8,16 @@ export type SubmissionStatus =
   | 'runtime_error' 
   | 'compilation_error';
 
-export type Verdict = 'ACCEPTED' | 'WRONG_ANSWER' | 'TIME_LIMIT_EXCEEDED' | 'COMPILATION_ERROR' | 'RUNTIME_ERROR' | 'PENDING' | 'EXECUTED';
+export type Verdict =
+  | 'ACCEPTED'
+  | 'WRONG_ANSWER'
+  | 'TIME_LIMIT_EXCEEDED'
+  | 'MEMORY_LIMIT_EXCEEDED'
+  | 'COMPILATION_ERROR'
+  | 'RUNTIME_ERROR'
+  | 'SKIPPED'
+  | 'PENDING'
+  | 'EXECUTED';
 
 export type TestCaseResult = {
   caseNumber: number;
@@ -40,7 +49,13 @@ export type RunResult =
       compileOutput: string;
       executionTime: number;
       memory: number;
+      /** Present when the round compares custom input with the reference solution. */
+      check?: CustomInputCheck;
     };
+
+export type CustomInputCheck =
+  | { state: 'checked'; expectedOutput: string; matches: boolean }
+  | { state: 'unavailable'; message: string };
 
 export interface SubmissionResult {
   id: string;

@@ -10,12 +10,16 @@ import {
   assignRound3Problems,
   getRound3StateForTeam,
 } from '@/app/api/_services/round3.service';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ roundNumber: string }> },
 ) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     const { roundNumber } = await params;
     
     if (roundNumber === '2') {

@@ -5,6 +5,7 @@ interface RoundInfo {
   name: string;
   status: string;
   durationSeconds: number;
+  configuration?: { checkCustomInput?: boolean };
 }
 
 interface AdminEventControlsProps {
@@ -14,6 +15,7 @@ interface AdminEventControlsProps {
   onResumeRound: (roundNumber: number) => void;
   onCompleteRound: (roundNumber: number) => void;
   onRestartRound: (roundNumber: number) => void;
+  onToggleCustomCheck: (roundNumber: number, enabled: boolean) => Promise<void>;
 }
 
 export default function AdminEventControls({
@@ -23,8 +25,19 @@ export default function AdminEventControls({
   onResumeRound,
   onCompleteRound,
   onRestartRound,
+  onToggleCustomCheck,
 }: AdminEventControlsProps) {
   const [confirmRestart, setConfirmRestart] = useState<number | null>(null);
+  const [savingCheck, setSavingCheck] = useState<number | null>(null);
+
+  const toggleCustomCheck = async (roundNumber: number, enabled: boolean) => {
+    setSavingCheck(roundNumber);
+    try {
+      await onToggleCustomCheck(roundNumber, enabled);
+    } finally {
+      setSavingCheck(null);
+    }
+  };
 
   const handleRestartClick = (roundNumber: number) => {
     setConfirmRestart(roundNumber);
@@ -122,6 +135,27 @@ export default function AdminEventControls({
                     {statusLabel}
                   </span>
                 </div>
+
+                {/* Participant setting: compare custom input with the reference */}
+                <label className="flex items-start gap-3 p-3 rounded-lg border-2 border-[var(--border-subtle)] bg-paper cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(round.configuration?.checkCustomInput)}
+                    disabled={savingCheck === round.roundNumber}
+                    onChange={(e) => toggleCustomCheck(round.roundNumber, e.target.checked)}
+                    className="w-5 h-5 mt-0.5 shrink-0 accent-[var(--brand)] cursor-pointer"
+                  />
+                  <span className="min-w-0">
+                    <span className="text-sm font-bold text-ink block">
+                      Check custom input{savingCheck === round.roundNumber ? ' (saving…)' : ''}
+                    </span>
+                    <span className="text-xs text-charcoal block mt-0.5">
+                      {round.configuration?.checkCustomInput
+                        ? 'On: custom runs are compared with the reference solution and show the expected output.'
+                        : 'Off: custom runs only show the program’s standard output.'}
+                    </span>
+                  </span>
+                </label>
 
                 {/* Action Buttons */}
                 <div className="mt-4 flex flex-col gap-2">

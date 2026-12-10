@@ -28,6 +28,10 @@ function getTransporter(): Transporter {
     secure: process.env.SMTP_SECURE
       ? process.env.SMTP_SECURE === 'true'
       : port === 465,
+    // Reuses connections so bulk sends don't log in to SMTP for every email.
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,

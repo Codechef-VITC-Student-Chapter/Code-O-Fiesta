@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Problem from '@/models/Problem';
 import { requireAdmin } from '@/app/api/_lib/authorization';
+import { readReferenceSolution } from '@/app/api/_validators/question-import';
 
 export async function GET(request: Request) {
   try {
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
       query.roundNumber = parsed;
     }
 
-    const problems = await Problem.find(query).sort({ roundNumber: 1, createdAt: -1 });
+    const problems = await Problem.find(query).select('+referenceSolution').sort({ roundNumber: 1, createdAt: -1 });
 
     return NextResponse.json(problems);
   } catch (error: any) {
@@ -56,6 +57,11 @@ export async function POST(request: Request) {
       isActive,
     } = body;
 
+    const reference = readReferenceSolution(body.referenceSolution);
+    if (!reference.ok) {
+      return NextResponse.json({ error: reference.error }, { status: 400 });
+    }
+
     await connectDB();
 
     const newProblem = await Problem.create({
@@ -75,6 +81,7 @@ export async function POST(request: Request) {
       cpuTimeLimit: cpuTimeLimit ?? 2.0,
       memoryLimit: memoryLimit ?? 128000,
       isActive: isActive ?? true,
+      ...(reference.value ? { referenceSolution: reference.value } : {}),
     });
 
     return NextResponse.json(newProblem, { status: 201 });

@@ -24,6 +24,7 @@ export function errorResponse(error: unknown, statusOverride?: number) {
     return NextResponse.json(
       {
         message: error.message,
+        ...(error.code ? { code: error.code } : {}),
       },
       { status: statusOverride ?? error.status },
     );

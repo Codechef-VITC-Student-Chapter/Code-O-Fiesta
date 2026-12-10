@@ -1,6 +1,16 @@
 import { submitBatch, getBatchSubmissions, LANGUAGE_IDS, LANGUAGE_TIME_BONUS, Judge0Submission, Judge0Result } from '@/lib/judge0';
+import { parseBundleResult, startBundle, type BundleCaseStatus } from './judge-bundle';
 
-export type Verdict = 'ACCEPTED' | 'WRONG_ANSWER' | 'TIME_LIMIT_EXCEEDED' | 'COMPILATION_ERROR' | 'RUNTIME_ERROR' | 'PENDING' | 'EXECUTED';
+export type Verdict =
+  | 'ACCEPTED'
+  | 'WRONG_ANSWER'
+  | 'TIME_LIMIT_EXCEEDED'
+  | 'MEMORY_LIMIT_EXCEEDED'
+  | 'COMPILATION_ERROR'
+  | 'RUNTIME_ERROR'
+  | 'SKIPPED'
+  | 'PENDING'
+  | 'EXECUTED';
 
 export type TestCaseResult = {
   caseNumber: number;
@@ -46,17 +56,23 @@ export function calculateVerdict(results: TestCaseResult[]): Verdict {
 
   let hasWA = false;
   let hasTLE = false;
+  let hasMLE = false;
   let hasRE = false;
-  
+  let hasPending = false;
+
   for (const res of results) {
     if (res.verdict === 'COMPILATION_ERROR') return 'COMPILATION_ERROR';
     if (res.verdict === 'TIME_LIMIT_EXCEEDED') hasTLE = true;
+    else if (res.verdict === 'MEMORY_LIMIT_EXCEEDED') hasMLE = true;
     else if (res.verdict === 'RUNTIME_ERROR') hasRE = true;
     else if (res.verdict === 'WRONG_ANSWER') hasWA = true;
+    else if (res.verdict === 'PENDING') hasPending = true;
   }
-  
+
   if (hasTLE) return 'TIME_LIMIT_EXCEEDED';
+  if (hasMLE) return 'MEMORY_LIMIT_EXCEEDED';
   if (hasRE) return 'RUNTIME_ERROR';
+  if (hasPending) return 'PENDING';
   if (hasWA) return 'WRONG_ANSWER';
   
   return 'ACCEPTED';
@@ -78,9 +94,78 @@ function mapJudge0StatusToVerdict(statusId: number, matchesExpected: boolean, mo
   return 'PENDING';
 }
 
+// Run waits at most this long for Judge0 before showing "pending".
+const RUN_POLL_INTERVAL_MS = 200;
+const RUN_MAX_POLLS = 100; // 20 s
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function bundleStatusToVerdict(status: BundleCaseStatus): Verdict {
+  // A test without an expected output that ran cleanly counts as passed,
+  // as it did when each test was its own Judge0 job.
+  return status === 'EXECUTED' ? 'ACCEPTED' : status;
+}
+
+// Examples mode: compile once and run every example in one Judge0 job. All
+// examples run (no stopping early), so the participant sees each output.
+async function executeAsBundle(params: ExecuteParams): Promise<TestCaseResult[]> {
+  const job = await startBundle({
+    sourceCode: params.sourceCode,
+    language: params.language,
+    tests: params.testCases,
+    cpuTimeLimit: params.cpuTimeLimit,
+    memoryLimit: params.memoryLimit,
+    stopOnFirstFailure: false,
+    captureOutput: 'all',
+  });
+
+  for (let attempt = 0; attempt < RUN_MAX_POLLS; attempt++) {
+    await sleep(RUN_POLL_INTERVAL_MS);
+    const { submissions } = await getBatchSubmissions([job.token]);
+    const outcome = parseBundleResult(submissions[0], job);
+    if (!outcome.finished) continue;
+
+    return outcome.cases.map((result) => {
+      const tc = params.testCases[result.index];
+      const verdict = bundleStatusToVerdict(result.status);
+      return {
+        caseNumber: result.index + 1,
+        verdict,
+        input: tc.input,
+        expectedOutput: tc.expectedOutput,
+        actualOutput: result.output ?? '',
+        stderr: result.stderr || result.detail || '',
+        compileOutput: outcome.compileError ?? '',
+        executionTime: result.timeMs,
+        memory: result.memoryKb,
+        matchesExpected: verdict === 'ACCEPTED',
+      };
+    });
+  }
+
+  return params.testCases.map((tc, idx) => ({
+    caseNumber: idx + 1,
+    verdict: 'PENDING' as const,
+    input: tc.input,
+    expectedOutput: tc.expectedOutput,
+    actualOutput: '',
+    stderr: '',
+    compileOutput: '',
+    executionTime: 0,
+    memory: 0,
+    matchesExpected: false,
+  }));
+}
+
 export async function executeTestCases(params: ExecuteParams): Promise<TestCaseResult[]> {
   const languageId = LANGUAGE_IDS[params.language];
   if (!languageId) throw new Error('Unsupported language');
+
+  if (params.mode !== 'custom') {
+    return executeAsBundle(params);
+  }
+
+  // Custom input: a single test, so a plain Judge0 job.
 
   const { submitCode } = await import('@/lib/judge0');
   const decodeBase64 = (str: string | null) => str ? Buffer.from(str, 'base64').toString('utf-8') : '';
@@ -106,8 +191,8 @@ export async function executeTestCases(params: ExecuteParams): Promise<TestCaseR
 
   // Poll until every token reaches a terminal state.
   // Judge0 status IDs: 1=In Queue, 2=Processing, 3+=terminal (done/error)
-  const POLL_INTERVAL_MS = 200;
-  const MAX_POLLS = 50; // 10s max total wait
+  const POLL_INTERVAL_MS = RUN_POLL_INTERVAL_MS;
+  const MAX_POLLS = RUN_MAX_POLLS;
   let finalResults: Judge0Result[] = [];
 
   for (let attempt = 0; attempt < MAX_POLLS; attempt++) {

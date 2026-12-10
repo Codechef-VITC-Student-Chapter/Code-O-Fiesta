@@ -4,11 +4,51 @@ import Problem from '@/models/Problem';
 import Round from '@/models/Round';
 import mongoose from 'mongoose';
 import { RoundStatus } from '@/constants/event';
-import { executeTestCases, calculateVerdict, ExecutionMode } from '../../_services/judge.service';
+import { executeTestCases, calculateVerdict, compareOutputs, ExecutionMode } from '../../_services/judge.service';
 import { roundService } from '@/app/api/_services/round.service';
 import { requireAuthentication } from '../../_lib/authorization';
+import { recordCodeRun } from '../../_lib/telemetry';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 const COOLDOWN_SECONDS = 5;
+
+/**
+ * What the reference solution says about a custom input, when the round has
+ * "check custom input" on. The reference's own errors are never sent back: a
+ * Python traceback would show lines of the solution.
+ */
+type CustomCheck =
+  | { state: 'checked'; expectedOutput: string; matches: boolean }
+  | { state: 'unavailable'; message: string };
+
+async function checkAgainstReference(
+  reference: { language: string; code: string },
+  input: string,
+  cpuTimeLimit: number,
+  memoryLimit: number,
+): Promise<CustomCheck> {
+  try {
+    const [ref] = await executeTestCases({
+      sourceCode: reference.code,
+      language: reference.language,
+      testCases: [{ input }],
+      // Generous limits: the reference is only producing the expected output.
+      cpuTimeLimit: Math.max(cpuTimeLimit, 5),
+      memoryLimit: Math.max(memoryLimit, 256000),
+      mode: 'custom',
+    });
+    if (!ref || ref.verdict !== 'EXECUTED') {
+      return {
+        state: 'unavailable',
+        message: 'No expected output for this input. Check that it follows the input format and constraints.',
+      };
+    }
+    return { state: 'checked', expectedOutput: ref.actualOutput ?? '', matches: false };
+  } catch (err) {
+    console.error('Reference run for custom input failed:', err);
+    return { state: 'unavailable', message: 'The expected output could not be computed right now. Try again.' };
+  }
+}
 
 /**
  * MongoDB-backed rate limit record. A TTL index on `expiresAt` removes the
@@ -68,6 +108,9 @@ export async function POST(request: Request) {
   const t0 = performance.now();
   
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     // ── Authentication ─────────────────────────────────────────────────────
     // requireAuthentication throws UnauthorizedError (401) if no valid session
     // exists, preventing anonymous code execution on the Judge0 cluster.
@@ -104,6 +147,10 @@ export async function POST(request: Request) {
       testCases = [{ input: customInput || '' }];
     }
 
+    // Set when the round checks custom input against the reference solution.
+    let checkCustomInput = false;
+    let reference: { language: string; code: string } | null = null;
+
     let tDbStart = performance.now();
     let tDbEnd = tDbStart;
 
@@ -111,10 +158,15 @@ export async function POST(request: Request) {
       try {
         tDbStart = performance.now();
         await connectDB();
-        const problem = await Problem.findById(problemId);
+        const problemQuery = Problem.findById(problemId);
+        // The reference solution is admin-only; load it just for this server-side check.
+        if (mode === 'custom') problemQuery.select('+referenceSolution');
+        const problem = await problemQuery;
         tDbEnd = performance.now();
         if (problem) {
-          const round = await Round.findOne({ roundNumber: problem.roundNumber }).select('status').lean();
+          const round = await Round.findOne({ roundNumber: problem.roundNumber })
+            .select('status configuration.checkCustomInput')
+            .lean();
           if (round?.status !== RoundStatus.ACTIVE) {
             return NextResponse.json(
               { error: `Round ${problem.roundNumber} is not currently active` },
@@ -125,11 +177,17 @@ export async function POST(request: Request) {
           cpuTimeLimit = problem.cpuTimeLimit || 2.0;
           memoryLimit = problem.memoryLimit || 128000;
 
+          if (mode === 'custom' && round?.configuration?.checkCustomInput) {
+            checkCustomInput = true;
+            const ref = problem.referenceSolution;
+            reference = ref?.code ? { language: ref.language, code: ref.code } : null;
+          }
+
           if (mode === 'examples') {
             // Priority: visibleTestCases then examples
             const visible = problem.visibleTestCases || [];
             if (visible.length > 0) {
-              testCases = visible;
+              testCases = visible.map((tc) => ({ input: tc.input, expectedOutput: tc.expectedOutput }));
             } else if (problem.examples && problem.examples.length > 0) {
               testCases = problem.examples.map(ex => ({
                 input: ex.input,
@@ -150,14 +208,23 @@ export async function POST(request: Request) {
     }
 
     const tJudgeStart = performance.now();
-    const results = await executeTestCases({
-      sourceCode: code,
-      language,
-      testCases,
-      cpuTimeLimit,
-      memoryLimit,
-      mode: mode as ExecutionMode,
-    });
+    // The participant's program and the reference run at the same time.
+    const checkPromise: Promise<CustomCheck | null> = !checkCustomInput
+      ? Promise.resolve(null)
+      : reference
+        ? checkAgainstReference(reference, customInput || '', cpuTimeLimit, memoryLimit)
+        : Promise.resolve({ state: 'unavailable', message: 'This problem has no expected output to compare with.' });
+    const [results, check] = await Promise.all([
+      executeTestCases({
+        sourceCode: code,
+        language,
+        testCases,
+        cpuTimeLimit,
+        memoryLimit,
+        mode: mode as ExecutionMode,
+      }),
+      checkPromise,
+    ]);
     const tJudgeEnd = performance.now();
 
     const _timings = {
@@ -172,8 +239,21 @@ export async function POST(request: Request) {
 
     console.log('[RUN TIMINGS]', JSON.stringify(_timings));
 
+    recordCodeRun({
+      userId: session.userId,
+      teamId: session.teamId,
+      language,
+      mode,
+      verdict: mode === 'custom' ? (results[0]?.verdict ?? 'PENDING') : calculateVerdict(results),
+      testCases: testCases.length,
+      judge0Ms: _timings.judge0Ms,
+    });
+
     if (mode === 'custom') {
       const res = results[0];
+      if (check?.state === 'checked') {
+        check.matches = res.verdict === 'EXECUTED' && compareOutputs(res.actualOutput, check.expectedOutput);
+      }
       return NextResponse.json({
         mode: 'custom',
         status: res.verdict === 'COMPILATION_ERROR' || res.verdict === 'RUNTIME_ERROR' || res.verdict === 'TIME_LIMIT_EXCEEDED' ? res.verdict : 'SUCCESS',
@@ -183,6 +263,7 @@ export async function POST(request: Request) {
         compileOutput: res.compileOutput,
         executionTime: res.executionTime,
         memory: res.memory,
+        ...(check ? { check } : {}),
         _timings,
       });
     }

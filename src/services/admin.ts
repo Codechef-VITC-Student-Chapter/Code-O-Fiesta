@@ -382,6 +382,13 @@ export const adminService = {
       body: JSON.stringify(config),
     }),
 
+  updateRoundSettings: (roundNumber: number, settings: { checkCustomInput: boolean }) =>
+    apiCall(`/api/admin/rounds/${roundNumber}/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    }),
+
   getAdminState: async () => {
     const rounds = await apiCall('/api/admin/rounds');
 

@@ -1,0 +1,127 @@
+{
+  "format": "code-o-fiesta/questions@1",
+  "problems": [
+    {
+      "title": "Digit Sum Ladder",
+      "description": "A ladder is labelled with a number **n**. Climbing it costs the sum of the digits of **n**.\n\nFind the cost of climbing the ladder.",
+      "difficulty": "EASY",
+      "roundNumber": 1,
+      "topic": "BASIC_MATH_NUMBERS",
+      "constraints": "1 <= n <= 10^9",
+      "inputFormat": "A single integer n.",
+      "outputFormat": "Print the sum of the digits of n.",
+      "examples": [
+        {
+          "input": "123",
+          "output": "6",
+          "explanation": "1 + 2 + 3 = 6."
+        },
+        {
+          "input": "905",
+          "output": "14",
+          "explanation": "9 + 0 + 5 = 14."
+        }
+      ],
+      "visibleTestCases": [
+        {
+          "input": "123",
+          "expectedOutput": "6",
+          "reason": "Same as example 1, so participants can check their output format."
+        },
+        {
+          "input": "905",
+          "expectedOutput": "14",
+          "reason": "Same as example 2; a zero in the middle must add nothing."
+        }
+      ],
+      "hiddenTestCases": [
+        {
+          "input": "47",
+          "expectedOutput": "11",
+          "reason": "Typical two-digit case like the examples; any correct idea passes."
+        },
+        {
+          "input": "2468",
+          "expectedOutput": "20",
+          "reason": "Typical four-digit case with all even digits; checks plain digit addition."
+        },
+        {
+          "input": "483726",
+          "expectedOutput": "30",
+          "reason": "Typical mid-size number; any correct idea passes."
+        },
+        {
+          "input": "31415926",
+          "expectedOutput": "31",
+          "reason": "Eight-digit number with repeated digits; checks every position is visited."
+        },
+        {
+          "input": "7777777",
+          "expectedOutput": "49",
+          "reason": "All digits equal; catches de-duplicating digits before summing."
+        },
+        {
+          "input": "123456789",
+          "expectedOutput": "45",
+          "reason": "Every non-zero digit once; sum 45 checks no digit is dropped."
+        },
+        {
+          "input": "987654321",
+          "expectedOutput": "45",
+          "reason": "Same digits in reverse order; catches code that depends on digit order."
+        },
+        {
+          "input": "8080808",
+          "expectedOutput": "32",
+          "reason": "Several zeros between digits; catches skipping or miscounting zeros."
+        },
+        {
+          "input": "500000005",
+          "expectedOutput": "10",
+          "reason": "Large number with a long run of inner zeros; checks zeros in the middle are handled."
+        },
+        {
+          "input": "10",
+          "expectedOutput": "1",
+          "reason": "Two digits ending in zero; catches loops that stop at the first zero."
+        },
+        {
+          "input": "100",
+          "expectedOutput": "1",
+          "reason": "Trailing zeros after a single 1; catches loops that stop when the last digit is 0."
+        },
+        {
+          "input": "9",
+          "expectedOutput": "9",
+          "reason": "Single largest digit; catches loops that never run for one-digit input."
+        },
+        {
+          "input": "1",
+          "expectedOutput": "1",
+          "reason": "Smallest n, a single digit; catches loops that never run."
+        },
+        {
+          "input": "99999",
+          "expectedOutput": "45",
+          "reason": "Five nines, sum 45; catches code that counts the digits instead of adding them."
+        },
+        {
+          "input": "999999999",
+          "expectedOutput": "81",
+          "reason": "Largest digit sum allowed; checks every digit is added."
+        },
+        {
+          "input": "1000000000",
+          "expectedOutput": "1",
+          "reason": "Upper bound n = 10^9, the only ten-digit input; edge case kept last."
+        }
+      ],
+      "cpuTimeLimit": 2,
+      "memoryLimit": 128000,
+      "referenceSolution": {
+        "language": "python",
+        "code": "n = input().strip()\nprint(sum(int(c) for c in n))\n"
+      }
+    }
+  ]
+}

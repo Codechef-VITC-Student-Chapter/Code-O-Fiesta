@@ -10,6 +10,8 @@ export type User = {
   role: 'ADMIN' | 'PARTICIPANT' | 'JUDGE';
   teamId: string | null;
   teamMember: string | null;
+  // false only for a signed-up account that hasn't clicked its email link yet.
+  emailVerified?: boolean;
 };
 
 export type AuthState = {

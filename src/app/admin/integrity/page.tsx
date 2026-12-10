@@ -1,11 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import useSWR from 'swr';
 import AuthGuard from '@/app/guards/AuthGuard';
 import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
 import { useGlobalSettings } from '@/hooks/useGlobalSettings';
+import {
+  DEVICE_EVENT_LABEL,
+  describeDeviceEvent,
+  deviceEventWho,
+  formatEventTime,
+  useDeviceEvents,
+} from '@/lib/deviceEvents';
+import SignOutParticipantButton from '@/components/admin/SignOutParticipantButton';
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -41,6 +50,7 @@ function IntegrityContent() {
       'TAB_HIDDEN': 'Switched Tabs',
       'WINDOW_BLUR': 'Clicked Outside',
       'FULLSCREEN_EXIT': 'Exited Fullscreen',
+      'PAGE_RELOAD': 'Reloaded While Away',
     };
     return reasons.map(r => map[r] || r).join(', ');
   };
@@ -49,7 +59,15 @@ function IntegrityContent() {
     refreshInterval: 2000,
   });
 
-  const { strictMode, copyPasteBlocker, maxTabSwitches, mutate: mutateSettings } = useGlobalSettings();
+  const {
+    strictMode,
+    copyPasteBlocker,
+    maxTabSwitches,
+    singleDeviceLogin,
+    blockMobileRounds,
+    mutate: mutateSettings,
+  } = useGlobalSettings();
+  const { events: deviceEvents, loading: deviceEventsLoading } = useDeviceEvents();
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [localMaxTabs, setLocalMaxTabs] = useState<number | ''>('');
 
@@ -121,6 +139,46 @@ function IntegrityContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ copyPasteBlocker: newValue }),
+      });
+      mutateSettings();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsUpdatingSettings(false);
+    }
+  };
+
+  // Emergency switches for event day: turning either off takes effect on the
+  // next login or round request.
+  const toggleDeviceSetting = async (key: 'singleDeviceLogin' | 'blockMobileRounds') => {
+    if (isUpdatingSettings) return;
+    const current = key === 'singleDeviceLogin' ? singleDeviceLogin : blockMobileRounds;
+    const newValue = !current;
+    const name = key === 'singleDeviceLogin' ? 'SINGLE-DEVICE LOGIN' : 'MOBILE ROUND BLOCK';
+    const effect =
+      key === 'singleDeviceLogin'
+        ? newValue
+          ? 'Participants will only be able to sign in on one device at a time. Anyone already signed in stays signed in.'
+          : 'Participants will be able to sign in on another device. The newest login signs out the old one. Device switches are still reported.'
+        : newValue
+          ? 'Phones and tablets will be stopped from attempting rounds, including anyone using one right now.'
+          : 'Participants will be able to attempt rounds from phones and tablets.';
+
+    let reason = '';
+    if (!newValue) {
+      const answer = prompt(`⚠ TURN OFF ${name}?\n${effect}\n\nReason:`);
+      if (answer === null) return;
+      reason = answer;
+    } else if (!window.confirm(`TURN ON ${name}?\n${effect}`)) {
+      return;
+    }
+
+    setIsUpdatingSettings(true);
+    try {
+      await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: newValue, reason }),
       });
       mutateSettings();
     } catch (e) {
@@ -256,6 +314,46 @@ function IntegrityContent() {
 
             <div className="flex items-center justify-between gap-4 p-4 bg-paper border-2 border-[var(--border-subtle)] rounded-lg">
               <div className="min-w-0">
+                <div className="font-bold mb-1 flex flex-wrap items-center gap-2">
+                  Single-Device Login
+                  <span className={`hd-badge ${singleDeviceLogin ? 'hd-badge-ok' : 'hd-badge-muted'}`}>{singleDeviceLogin ? 'On' : 'Off'}</span>
+                </div>
+                <div className="text-xs text-charcoal">Each participant account can be signed in on one device at a time. Off: the newest login signs out the old device.</div>
+              </div>
+              <button
+                onClick={() => toggleDeviceSetting('singleDeviceLogin')}
+                disabled={isUpdatingSettings}
+                role="switch"
+                aria-checked={!!singleDeviceLogin}
+                aria-label="Single-Device Login"
+                className={`relative shrink-0 inline-flex h-8 w-16 items-center rounded-full border-2 border-ink transition-colors ${singleDeviceLogin ? 'bg-ok' : 'bg-sand'} ${isUpdatingSettings ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <span className={`inline-block h-6 w-6 transform rounded-full bg-paper border-2 border-ink transition-transform ${singleDeviceLogin ? 'translate-x-8' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 p-4 bg-paper border-2 border-[var(--border-subtle)] rounded-lg">
+              <div className="min-w-0">
+                <div className="font-bold mb-1 flex flex-wrap items-center gap-2">
+                  Block Rounds on Mobile
+                  <span className={`hd-badge ${blockMobileRounds ? 'hd-badge-ok' : 'hd-badge-muted'}`}>{blockMobileRounds ? 'On' : 'Off'}</span>
+                </div>
+                <div className="text-xs text-charcoal">Phones and tablets cannot open or submit in rounds. Other pages still work on mobile.</div>
+              </div>
+              <button
+                onClick={() => toggleDeviceSetting('blockMobileRounds')}
+                disabled={isUpdatingSettings}
+                role="switch"
+                aria-checked={!!blockMobileRounds}
+                aria-label="Block Rounds on Mobile"
+                className={`relative shrink-0 inline-flex h-8 w-16 items-center rounded-full border-2 border-ink transition-colors ${blockMobileRounds ? 'bg-ok' : 'bg-sand'} ${isUpdatingSettings ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <span className={`inline-block h-6 w-6 transform rounded-full bg-paper border-2 border-ink transition-transform ${blockMobileRounds ? 'translate-x-8' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 p-4 bg-paper border-2 border-[var(--border-subtle)] rounded-lg">
+              <div className="min-w-0">
                 <div className="font-bold mb-1">Max Tab Switches</div>
                 <div className="text-xs text-charcoal">Auto-locks submissions if participant exceeds this limit.</div>
               </div>
@@ -282,6 +380,66 @@ function IntegrityContent() {
         </div>
       </div>
 
+      <div id="device-activity" className="hd-card overflow-hidden mb-8 min-w-0 scroll-mt-40">
+        <div className="px-5 py-4 border-b-2 border-ink bg-sand flex flex-wrap justify-between items-center gap-2">
+          <h3 className="hd-label text-ink">Device activity</h3>
+          <span className="hd-badge hd-badge-ok">
+            <span className="hd-dot hd-pulse-dot" />
+            Live
+          </span>
+        </div>
+        {deviceEventsLoading ? (
+          <p className="px-6 py-5 text-sm text-muted">Loading...</p>
+        ) : deviceEvents.length === 0 ? (
+          <p className="px-6 py-5 text-sm text-charcoal">
+            No device switches yet. Refused second-device logins, device switches and organizer sign-outs will show up here. A refused login has a button to sign the old device out.
+          </p>
+        ) : (
+          <div className="overflow-x-auto max-h-[24rem] overflow-y-auto">
+            <table className="hd-table min-w-[640px] text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="px-6">Time</th>
+                  <th className="px-6">Event</th>
+                  <th className="px-6">Participant</th>
+                  <th className="px-6">Details</th>
+                  <th className="px-6">IP</th>
+                  <th className="px-6">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deviceEvents.map((event) => (
+                  <tr key={event.id}>
+                    <td className="px-6 font-mono text-charcoal whitespace-nowrap">{formatEventTime(event.createdAt)}</td>
+                    <td className="px-6 whitespace-nowrap">
+                      <span
+                        className={`hd-badge ${
+                          event.type === 'LOGIN_BLOCKED' || event.replacedActiveSession
+                            ? 'hd-badge-bad'
+                            : event.type === 'DEVICE_SWITCHED'
+                              ? 'hd-badge-warn'
+                              : 'hd-badge-muted'
+                        }`}
+                      >
+                        {DEVICE_EVENT_LABEL[event.type]}
+                      </span>
+                    </td>
+                    <td className="px-6 font-bold">{deviceEventWho(event)}</td>
+                    <td className="px-6 text-charcoal">{describeDeviceEvent(event)}</td>
+                    <td className="px-6 font-mono text-muted">{event.ip || '—'}</td>
+                    <td className="px-6">
+                      {event.type === 'LOGIN_BLOCKED' && (
+                        <SignOutParticipantButton userId={event.userId} who={deviceEventWho(event)} />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       <div className="hd-card overflow-hidden mb-8 min-w-0">
         <div className="px-5 py-4 border-b-2 border-ink bg-sand flex flex-wrap justify-between items-center gap-2">
           <h3 className="hd-label text-ink">Participant away sessions</h3>
@@ -298,6 +456,7 @@ function IntegrityContent() {
               <th className="px-6">Sessions</th>
               <th className="px-6">Total Away</th>
               <th className="px-6">Longest</th>
+              <th className="px-6">AI Hints</th>
               <th className="px-6">Status</th>
             </tr>
           </thead>
@@ -324,12 +483,21 @@ function IntegrityContent() {
                     <td className="px-6 font-mono text-charcoal">{p.awaySessionCount}</td>
                     <td className="px-6 font-mono text-charcoal">{formatDuration(p.totalAwayTimeMs)}</td>
                     <td className="px-6 font-mono text-charcoal">{formatDuration(p.longestAwaySessionMs)}</td>
+                    <td className="px-6 font-mono text-charcoal">
+                      <Link
+                        href={`/admin/assistant${p.userId?.teamId?._id ? `?team=${p.userId.teamId._id}` : ''}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="underline decoration-brand decoration-2 underline-offset-2"
+                      >
+                        {p.hintsUsed ?? 0}{p.hintsBlocked > 0 ? ` (${p.hintsBlocked} blocked)` : ''}
+                      </Link>
+                    </td>
                     <td className="px-6"><StatusBadge status={p.currentStatus} /></td>
                   </tr>
 
                   {isSelected && (
                     <tr className="hover:bg-transparent">
-                      <td colSpan={5} className="p-0 border-b-4 border-ink">
+                      <td colSpan={6} className="p-0 border-b-4 border-ink">
                         <div className="bg-cream p-4 sm:p-6 border-t-2 border-ink hd-fade">
                           <div className="flex flex-col xl:flex-row gap-6 xl:gap-8">
 
@@ -472,6 +640,7 @@ function IntegrityContent() {
                                                       'TAB_HIDDEN': 'Switched Tabs',
                                                       'WINDOW_BLUR': 'Clicked Outside',
                                                       'FULLSCREEN_EXIT': 'Exited Fullscreen',
+                                                      'PAGE_RELOAD': 'Reloaded While Away',
                                                     };
                                                     return (
                                                       <span key={idx} className="hd-badge hd-badge-lilac">
@@ -508,7 +677,7 @@ function IntegrityContent() {
             })}
             {(data.participants || []).length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-12 text-center text-muted">No participants tracked yet.</td>
+                <td colSpan={6} className="px-6 py-12 text-center text-muted">No participants tracked yet.</td>
               </tr>
             )}
           </tbody>

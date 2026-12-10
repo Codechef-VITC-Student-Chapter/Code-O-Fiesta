@@ -12,7 +12,13 @@
     "db:seed-test": "node --import tsx scripts/seed-test-event.ts",
     "db:reset": "node --import tsx scripts/reset-event.ts",
     "db:indexes": "node --env-file=.env.local --import tsx scripts/create-indexes.ts",
-    "round1:active": "node --env-file=.env.local --import tsx scripts/set-round1-active.ts"
+    "round1:active": "node --env-file=.env.local --import tsx scripts/set-round1-active.ts",
+    "questions:prompt": "node --import tsx scripts/question-prompt.ts",
+    "questions:import": "node --env-file=.env.local --import tsx scripts/import-questions.ts",
+    "admin:create": "node --import tsx scripts/create-admin.ts",
+    "rounds:create": "node --import tsx scripts/create-rounds.ts",
+    "monitoring:up": "docker compose --env-file .env.development.local -f docker-compose.monitoring.yml up -d",
+    "monitoring:down": "docker compose --env-file .env.development.local -f docker-compose.monitoring.yml down"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
@@ -23,6 +29,7 @@
     "mongoose": "^9.9.3",
     "next": "16.3.2",
     "nodemailer": "^8.0.11",
+    "prom-client": "^15.1.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-markdown": "^10.1.0",

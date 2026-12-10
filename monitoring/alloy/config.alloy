@@ -1,0 +1,108 @@
+// Metrics ------------------------------------------------------------------
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+prometheus.scrape "app" {
+  job_name        = "app"
+  targets         = [{"__address__" = sys.env("APP_METRICS_TARGET")}]
+  metrics_path    = "/api/metrics"
+  scrape_interval = "15s"
+  scrape_timeout  = "10s"
+  forward_to      = [prometheus.remote_write.default.receiver]
+
+  authorization {
+    type        = "Bearer"
+    credentials = sys.env("METRICS_TOKEN")
+  }
+}
+
+prometheus.scrape "mongodb" {
+  job_name        = "mongodb"
+  targets         = [{"__address__" = "mongodb-exporter:9216"}]
+  scrape_interval = "15s"
+  scrape_timeout  = "10s"
+  forward_to      = [prometheus.relabel.mongodb.receiver]
+}
+
+// The exporter emits thousands of series. Keep the ones worth storing.
+prometheus.relabel "mongodb" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "up|scrape_.+|mongodb_up|mongodb_ss_connections|mongodb_ss_opcounters|mongodb_ss_mem_(resident|virtual)|mongodb_ss_network_bytes(In|Out)|mongodb_ss_globalLock_currentQueue|mongodb_ss_opLatencies_(latency|ops)|mongodb_ss_uptime|mongodb_dbstats_(dataSize|storageSize|indexSize|objects)"
+    action        = "keep"
+  }
+}
+
+prometheus.scrape "containers" {
+  job_name        = "containers"
+  targets         = [{"__address__" = "cadvisor:8080"}]
+  scrape_interval = "15s"
+  scrape_timeout  = "10s"
+  forward_to      = [prometheus.relabel.containers.receiver]
+}
+
+// Keep only this project's containers, since the host may run other stacks.
+prometheus.relabel "containers" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    source_labels = ["__name__", "container_label_com_docker_compose_project"]
+    regex         = "(up|scrape_.+);.*|.+;" + sys.env("COMPOSE_PROJECT")
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    regex  = "container_label_.*|image|id"
+    action = "labeldrop"
+  }
+}
+
+// Container logs -----------------------------------------------------------
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "logs" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = sys.env("COMPOSE_PROJECT")
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "app|mongo"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

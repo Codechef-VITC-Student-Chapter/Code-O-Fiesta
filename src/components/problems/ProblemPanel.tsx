@@ -18,6 +18,7 @@ interface ProblemPanelProps {
   hideProblemStatement?: boolean;
   prevProblemId: string | null;
   nextProblemId: string | null;
+  problemPosition?: { index: number; total: number } | null;
   onNavigate?: (id: string) => void;
   onUseAsInput?: (input: string) => void;
   submissionHistoryChild?: React.ReactNode;
@@ -34,6 +35,7 @@ export default function ProblemPanel({
   hideProblemStatement = false,
   prevProblemId,
   nextProblemId,
+  problemPosition = null,
   onNavigate,
   onUseAsInput,
   submissionHistoryChild,
@@ -163,6 +165,8 @@ export default function ProblemPanel({
         roundNumber={activeRoundNumber}
         prevProblemId={prevProblemId}
         nextProblemId={nextProblemId}
+        currentProblemIndex={problemPosition?.index}
+        totalProblems={problemPosition?.total}
         onNavigate={onNavigate}
       />
     </div>

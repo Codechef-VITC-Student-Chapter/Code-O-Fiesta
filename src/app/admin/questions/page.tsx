@@ -6,6 +6,10 @@ import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
+import QuestionImportPanel from '@/components/admin/QuestionImportPanel';
+import ProblemJsonFill, { type ProblemFields, type ReferenceSolution } from '@/components/admin/ProblemJsonFill';
+import TestCaseList, { type CaseRun } from '@/components/admin/TestCaseList';
+import { REFERENCE_LANGUAGES } from '@/config/question-import';
 
 import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
 
@@ -13,6 +17,8 @@ import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
 interface TestCase {
   input: string;
   expectedOutput: string;
+  // Admin-only note: what this case checks and why it is placed here.
+  reason?: string;
 }
 
 interface Example {
@@ -43,6 +49,7 @@ interface ProblemData {
   cpuTimeLimit: number;
   memoryLimit: number;
   isActive: boolean;
+  referenceSolution?: ReferenceSolution | null;
 }
 
 const defaultProblem: ProblemData = {
@@ -78,8 +85,16 @@ function AdminQuestionsContent() {
   const [editingProblem, setEditingProblem] = useState<ProblemData | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Test runner: the solution used to run the cases in the dialog (saved with the problem, admins only),
+  // and the last result per case. Results are keyed by the case object, so they
+  // follow a case when it is dragged and disappear once it is edited.
+  const [reference, setReference] = useState<ReferenceSolution>({ language: 'python', code: '' });
+  const [results, setResults] = useState<Map<object, CaseRun>>(new Map());
+  const [runningAll, setRunningAll] = useState(false);
+
   // Filters
   const [roundFilter, setRoundFilter] = useState<string>('all');
+  const [showImport, setShowImport] = useState(false);
 
   const fetchProblems = async () => {
     setLoading(true);
@@ -113,13 +128,102 @@ function AdminQuestionsContent() {
     } else {
       setEditingProblem({ ...defaultProblem });
     }
+    setReference(
+      problem?.referenceSolution
+        ? { language: problem.referenceSolution.language, code: problem.referenceSolution.code }
+        : { language: 'python', code: '' },
+    );
+    setResults(new Map());
     setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingProblem(null);
+    setResults(new Map());
+    setReference({ language: 'python', code: '' });
   };
+
+  const changeReference = (next: ReferenceSolution) => {
+    setReference(next);
+    setResults(new Map()); // old results no longer describe this code
+  };
+
+  const setCaseResults = (entries: [object, CaseRun][]) =>
+    setResults((prev) => {
+      const next = new Map(prev);
+      for (const [item, run] of entries) next.set(item, run);
+      return next;
+    });
+
+  /** Runs the solution on the given cases in one Judge0 job and records each result. */
+  const runCases = async (cases: { item: object; input: string; expected: string }[]) => {
+    if (!editingProblem || cases.length === 0) return;
+    setCaseResults(cases.map((c) => [c.item, { state: 'running' }]));
+    try {
+      const res = await fetch('/api/admin/problems/run-tests', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: reference.language,
+          code: reference.code,
+          cases: cases.map((c) => ({ input: c.input, expectedOutput: c.expected })),
+          cpuTimeLimit: Number(editingProblem.cpuTimeLimit) || undefined,
+          memoryLimit: Number(editingProblem.memoryLimit) || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || `Run failed (${res.status})`);
+      const out = data.results as Extract<CaseRun, { state: 'done' }>[];
+      setCaseResults(cases.map((c, i) => [c.item, { ...out[i], state: 'done' }]));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Run failed';
+      setCaseResults(cases.map((c) => [c.item, { state: 'failed', message }]));
+    }
+  };
+
+  const allCases = () =>
+    editingProblem
+      ? [
+          ...editingProblem.examples.map((e) => ({ item: e as object, input: e.input, expected: e.output })),
+          ...editingProblem.visibleTestCases.map((t) => ({ item: t as object, input: t.input, expected: t.expectedOutput })),
+          ...editingProblem.hiddenTestCases.map((t) => ({ item: t as object, input: t.input, expected: t.expectedOutput })),
+        ]
+      : [];
+
+  const runAll = async () => {
+    setRunningAll(true);
+    try {
+      await runCases(allCases());
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
+  /** Replaces a case with an edited copy and keeps its run result on the copy. */
+  const adoptOutput = (field: 'examples' | 'visibleTestCases' | 'hiddenTestCases', oldItem: object, newItem: object) => {
+    setEditingProblem((prev) =>
+      prev ? { ...prev, [field]: (prev[field] as object[]).map((x) => (x === oldItem ? newItem : x)) } : prev,
+    );
+    const run = results.get(oldItem);
+    if (run?.state === 'done') setCaseResults([[newItem, { ...run, ok: true }]]);
+  };
+
+  const runBlocked = !reference.code.trim()
+    ? 'Paste a solution in the Test runner first'
+    : runningAll
+      ? 'Running all tests…'
+      : null;
+
+  const runSummary = (() => {
+    const cases = allCases();
+    const runs = cases.map((c) => results.get(c.item));
+    const done = runs.filter((r) => r?.state === 'done' || r?.state === 'failed');
+    if (done.length === 0) return null;
+    const passed = runs.filter((r) => r?.state === 'done' && r.ok).length;
+    return { passed, ran: done.length, total: cases.length };
+  })();
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +241,8 @@ function AdminQuestionsContent() {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProblem),
+        // A blank solution is sent as null, which removes a saved one.
+        body: JSON.stringify({ ...editingProblem, referenceSolution: reference.code.trim() ? reference : null }),
       });
       
       if (!res.ok) {
@@ -188,32 +293,17 @@ function AdminQuestionsContent() {
     });
   };
 
-  const updateArrayItem = (arrayField: 'examples' | 'visibleTestCases' | 'hiddenTestCases', index: number, field: string, value: any) => {
-    setEditingProblem(prev => {
-      if (!prev) return null;
-      const newArray = [...prev[arrayField]] as any[];
-      newArray[index] = { ...newArray[index], [field]: value };
-      return { ...prev, [arrayField]: newArray };
-    });
-  };
+  const setArray = (arrayField: 'examples' | 'visibleTestCases' | 'hiddenTestCases', items: object[]) =>
+    setEditingProblem((prev) => (prev ? { ...prev, [arrayField]: items } : prev));
 
   const addArrayItem = (arrayField: 'examples' | 'visibleTestCases' | 'hiddenTestCases') => {
     setEditingProblem(prev => {
       if (!prev) return null;
       const newItem = arrayField === 'examples' 
         ? { input: '', output: '', explanation: '' }
-        : { input: '', expectedOutput: '' };
+        : { input: '', expectedOutput: '', reason: '' };
       
       return { ...prev, [arrayField]: [...prev[arrayField], newItem] as any };
-    });
-  };
-
-  const removeArrayItem = (arrayField: 'examples' | 'visibleTestCases' | 'hiddenTestCases', index: number) => {
-    setEditingProblem(prev => {
-      if (!prev) return null;
-      const newArray = [...prev[arrayField]];
-      newArray.splice(index, 1);
-      return { ...prev, [arrayField]: newArray };
     });
   };
 
@@ -244,15 +334,26 @@ function AdminQuestionsContent() {
       subtitle="Manage contest problems, test cases, and constraints"
       nav={<AdminNav />}
       actions={
-        <button
-          onClick={() => handleOpenModal()}
-          className="hd-btn hd-btn-primary hd-btn-sm"
-        >
-          + Create Problem
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowImport((open) => !open)}
+            className="hd-btn hd-btn-ghost hd-btn-sm"
+            aria-expanded={showImport}
+          >
+            {showImport ? 'Close bulk import' : 'Bulk import (AI)'}
+          </button>
+          <button
+            onClick={() => handleOpenModal()}
+            className="hd-btn hd-btn-primary hd-btn-sm"
+          >
+            + Create Problem
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col gap-6">
+        {showImport && <QuestionImportPanel onImported={fetchProblems} />}
+
         {/* Filters */}
         <div className="hd-card-flat flex flex-wrap gap-3 sm:gap-4 items-center p-4">
           <span className="hd-label text-ink">Filter by Round:</span>
@@ -339,6 +440,14 @@ function AdminQuestionsContent() {
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               <form id="problem-form" onSubmit={handleSave} className="flex flex-col gap-8">
+                <ProblemJsonFill
+                  current={editingProblem}
+                  isNew={!editingProblem._id}
+                  onFill={(fields: ProblemFields) =>
+                    setEditingProblem((prev) => (prev ? { ...prev, ...fields } : prev))
+                  }
+                  onReference={changeReference}
+                />
                 
                 {/* Basic Info */}
                 <div className="space-y-4">
@@ -529,6 +638,61 @@ function AdminQuestionsContent() {
                   </div>
                 )}
 
+                {/* Test runner */}
+                <div className="space-y-3 p-4 bg-lilac-soft border-2 border-ink rounded-xl">
+                  <div className="flex flex-wrap justify-between items-center gap-2 border-b-2 border-ink pb-2">
+                    <h3 className="hd-h3">Test runner</h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {runSummary && (
+                        <span
+                          role="status"
+                          className={`hd-badge ${runSummary.passed === runSummary.total ? 'hd-badge-ok' : 'hd-badge-bad'}`}
+                        >
+                          {runSummary.passed}/{runSummary.total} passed
+                          {runSummary.ran < runSummary.total ? ` · ${runSummary.total - runSummary.ran} not run` : ''}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={runAll}
+                        disabled={!reference.code.trim() || runningAll || allCases().length === 0}
+                        className="hd-btn hd-btn-primary hd-btn-sm"
+                      >
+                        {runningAll ? 'RUNNING ALL…' : '▶ RUN ALL TESTS'}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-sm text-charcoal">
+                    Paste a correct solution, then press Run on any example or test case below, or run them all at once.
+                    A case you add by hand can take its expected output from what the solution prints. The solution is
+                    saved with the problem when you click Save Problem, and only admins can see it. Clear the code to
+                    remove it. Python runs as 3.8 on Judge0.
+                  </p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <span className="hd-field-label mb-0">Language</span>
+                    <select
+                      className="hd-input w-auto"
+                      value={reference.language}
+                      onChange={(e) => changeReference({ ...reference, language: e.target.value })}
+                    >
+                      {REFERENCE_LANGUAGES.map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <textarea
+                    value={reference.code}
+                    onChange={(e) => changeReference({ ...reference, code: e.target.value })}
+                    rows={8}
+                    spellCheck={false}
+                    placeholder={'n = int(input())\nprint(n * 2)'}
+                    aria-label="Solution code"
+                    className="hd-input font-mono text-xs"
+                  />
+                </div>
+
                 {/* Examples */}
                 <div className="space-y-4">
                   <div className="flex flex-wrap justify-between items-center gap-2 border-b-2 border-ink pb-2">
@@ -537,29 +701,19 @@ function AdminQuestionsContent() {
                       + Add Example
                     </button>
                   </div>
-                  
-                  {editingProblem.examples.map((ex, idx) => (
-                    <div key={idx} className="p-4 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col gap-3 relative group">
-                      <button type="button" onClick={() => removeArrayItem('examples', idx)} aria-label="Remove example" className="hd-icon-btn absolute top-2 right-2 hover:text-bad">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                      </button>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pr-10">
-                        <div className="flex flex-col gap-1.5">
-                          <label className="hd-label text-muted">Input</label>
-                          <textarea value={ex.input} onChange={(e) => updateArrayItem('examples', idx, 'input', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                        </div>
-                        <div className="flex flex-col gap-1.5">
-                          <label className="hd-label text-muted">Output</label>
-                          <textarea value={ex.output} onChange={(e) => updateArrayItem('examples', idx, 'output', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <label className="hd-label text-muted">Explanation</label>
-                        <textarea value={ex.explanation} onChange={(e) => updateArrayItem('examples', idx, 'explanation', e.target.value)} rows={1} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                      </div>
-                    </div>
-                  ))}
-                  {editingProblem.examples.length === 0 && <p className="text-sm text-muted italic">No examples added.</p>}
+                  <TestCaseList
+                    noun="example"
+                    items={editingProblem.examples}
+                    onChange={(items) => setArray('examples', items)}
+                    outputKey="output"
+                    outputLabel="Output"
+                    note={{ key: 'explanation', label: 'Explanation', required: true }}
+                    results={results}
+                    onRun={(e) => runCases([{ item: e, input: e.input, expected: e.output }])}
+                    onUseOutput={(oldItem, newItem) => adoptOutput('examples', oldItem, newItem)}
+                    runBlocked={runBlocked}
+                    empty="No examples added."
+                  />
                 </div>
 
                 {/* Visible Test Cases */}
@@ -570,50 +724,42 @@ function AdminQuestionsContent() {
                       + Add Visible Test Case
                     </button>
                   </div>
-                  
-                  {editingProblem.visibleTestCases.map((tc, idx) => (
-                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
-                      <button type="button" onClick={() => removeArrayItem('visibleTestCases', idx)} aria-label="Remove visible test case" className="hd-icon-btn absolute top-2 right-2 hover:text-bad">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                      </button>
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                        <label className="hd-label text-muted">Input</label>
-                        <textarea value={tc.input} onChange={(e) => updateArrayItem('visibleTestCases', idx, 'input', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                      </div>
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                        <label className="hd-label text-muted">Expected Output</label>
-                        <textarea value={tc.expectedOutput} onChange={(e) => updateArrayItem('visibleTestCases', idx, 'expectedOutput', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                      </div>
-                    </div>
-                  ))}
-                  {editingProblem.visibleTestCases.length === 0 && <p className="text-sm text-muted italic">No visible test cases added.</p>}
+                  <TestCaseList
+                    noun="visible test case"
+                    items={editingProblem.visibleTestCases}
+                    onChange={(items) => setArray('visibleTestCases', items)}
+                    outputKey="expectedOutput"
+                    outputLabel="Expected Output"
+                    note={{ key: 'reason', label: 'Why this test (admins only)', maxLength: 1000, placeholder: 'What it checks and why it sits at this position' }}
+                    results={results}
+                    onRun={(t) => runCases([{ item: t, input: t.input, expected: t.expectedOutput }])}
+                    onUseOutput={(oldItem, newItem) => adoptOutput('visibleTestCases', oldItem, newItem)}
+                    runBlocked={runBlocked}
+                    empty="No visible test cases added."
+                  />
                 </div>
 
                 {/* Hidden Test Cases */}
                 <div className="space-y-4">
                   <div className="flex flex-wrap justify-between items-center gap-2 border-b-2 border-ink pb-2">
-                    <h3 className="hd-h3">Hidden test cases (used for grading)</h3>
+                    <h3 className="hd-h3">Hidden test cases (graded in this order, stops at first failure)</h3>
                     <button type="button" onClick={() => addArrayItem('hiddenTestCases')} className="hd-btn hd-btn-lilac hd-btn-sm">
                       + Add Hidden Test Case
                     </button>
                   </div>
-                  
-                  {editingProblem.hiddenTestCases.map((tc, idx) => (
-                    <div key={idx} className="p-3 bg-sand border-2 border-[var(--border-subtle)] rounded-xl flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-start relative group pr-12">
-                      <button type="button" onClick={() => removeArrayItem('hiddenTestCases', idx)} aria-label="Remove hidden test case" className="hd-icon-btn absolute top-2 right-2 hover:text-bad">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                      </button>
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                        <label className="hd-label text-muted">Input</label>
-                        <textarea value={tc.input} onChange={(e) => updateArrayItem('hiddenTestCases', idx, 'input', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                      </div>
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                        <label className="hd-label text-muted">Expected Output</label>
-                        <textarea value={tc.expectedOutput} onChange={(e) => updateArrayItem('hiddenTestCases', idx, 'expectedOutput', e.target.value)} rows={2} required className="hd-input min-h-0 px-2.5 py-2 text-sm font-mono" />
-                      </div>
-                    </div>
-                  ))}
-                  {editingProblem.hiddenTestCases.length === 0 && <p className="text-sm text-muted italic">No hidden test cases added.</p>}
+                  <TestCaseList
+                    noun="hidden test case"
+                    items={editingProblem.hiddenTestCases}
+                    onChange={(items) => setArray('hiddenTestCases', items)}
+                    outputKey="expectedOutput"
+                    outputLabel="Expected Output"
+                    note={{ key: 'reason', label: 'Why this test (admins only)', maxLength: 1000, placeholder: 'What it checks and why it sits at this position' }}
+                    results={results}
+                    onRun={(t) => runCases([{ item: t, input: t.input, expected: t.expectedOutput }])}
+                    onUseOutput={(oldItem, newItem) => adoptOutput('hiddenTestCases', oldItem, newItem)}
+                    runBlocked={runBlocked}
+                    empty="No hidden test cases added."
+                  />
                 </div>
 
               </form>

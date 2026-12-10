@@ -6,15 +6,18 @@ import Submission from '@/models/Submission';
 import Problem from '@/models/Problem';
 import Round from '@/models/Round';
 import TeamRound from '@/models/TeamRound';
-import { submitBatch, LANGUAGE_IDS, Judge0Submission } from '@/lib/judge0';
+import { LANGUAGE_IDS } from '@/lib/judge0';
+import { encodeBundleRef, startBundle } from '../../_services/judge-bundle';
 import { analyzeSourceCode } from '../../_services/ast.service';
 import { requireAuthentication } from '../../_lib/authorization';
 import { assertSubmissionsNotLocked } from '../../_lib/integrity-lock';
+import { recordSubmission } from '../../_lib/telemetry';
 import {
   incrementRound3SubmissionCount,
 } from '../../_services/round3.service';
 import { RoundStatus } from '@/constants/event';
 import { roundService } from '@/app/api/_services/round.service';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 declare global {
   var submissionCache:
@@ -38,6 +41,9 @@ declare global {
 
 export async function POST(request: Request) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     // ── Auth ──────────────────────────────────────────────────────────────
     const session = await requireAuthentication(request);
     const userId = session.userId;
@@ -73,6 +79,7 @@ export async function POST(request: Request) {
 
     let submissionId = `sub_${Date.now()}`;
     let tokens: string[] = [];
+    let testCaseCount = 0;
     let problemDetails: any = null;
 
     // ── AST Analysis (Round 3 only) ────────────────────────────────────────
@@ -129,10 +136,11 @@ export async function POST(request: Request) {
       const problem = await Problem.findById(problemId);
       if (problem) {
         problemDetails = problem;
+        // Only input and expected output go to the judge (not admin notes).
         const testCases = [
           ...(problem.visibleTestCases || []),
           ...(problem.hiddenTestCases || []),
-        ];
+        ].map((tc) => ({ input: tc.input, expectedOutput: tc.expectedOutput }));
         const testsToRun =
           testCases.length > 0
             ? testCases
@@ -142,17 +150,22 @@ export async function POST(request: Request) {
             }));
 
         if (testsToRun.length > 0) {
-          const submissions: Judge0Submission[] = testsToRun.map((tc: any) => ({
-            source_code: code,
-            language_id: languageId,
-            stdin: tc.input || '',
-            expected_output: tc.expectedOutput || '',
-            cpu_time_limit: problem.cpuTimeLimit || 2.0,
-            memory_limit: problem.memoryLimit || 128000,
-          }));
-
-          const batchResult = await submitBatch(submissions);
-          tokens = batchResult.map((res) => res.token);
+          // One Judge0 job compiles once and runs every test, stopping at
+          // the first one that fails.
+          const job = await startBundle({
+            sourceCode: code,
+            language,
+            tests: testsToRun.map((tc: any) => ({
+              input: tc.input || '',
+              expectedOutput: tc.expectedOutput || '',
+            })),
+            cpuTimeLimit: problem.cpuTimeLimit || 2.0,
+            memoryLimit: problem.memoryLimit || 128000,
+            stopOnFirstFailure: true,
+            captureOutput: 'failure',
+          });
+          tokens = [encodeBundleRef(job)];
+          testCaseCount = job.total;
         }
       }
     }
@@ -224,6 +237,16 @@ export async function POST(request: Request) {
     if (tokens.length === 0) {
       return NextResponse.json({ error: 'Problem has no configured test cases' }, { status: 400 });
     }
+
+    recordSubmission({
+      submissionId,
+      userId,
+      teamId,
+      problemId,
+      language,
+      round: (round as any).roundNumber,
+      testCases: testCaseCount,
+    });
 
     // Cache for polling
     if (!globalThis.submissionCache) {

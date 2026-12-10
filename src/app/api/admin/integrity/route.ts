@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import ParticipantIntegrity from '@/models/ParticipantIntegrity';
 import IntegrityLog from '@/models/IntegrityLog';
 import { requireAdmin } from '@/app/api/_lib/authorization';
+import { getIntegrityUsage } from '@/app/api/_services/assistant.service';
 
 export async function GET(request: Request) {
   try {
@@ -23,8 +24,14 @@ export async function GET(request: Request) {
       .lean();
       
     // Filter out summaries where userId is null (because they were admins)
-    const participants = summaries.filter(s => s.userId != null);
-    
+    const assistantUsage = await getIntegrityUsage();
+    const participants = summaries
+      .filter(s => s.userId != null)
+      .map(s => {
+        const usage = assistantUsage.get(String((s.userId as any)._id));
+        return { ...s, hintsUsed: usage?.used ?? 0, hintsBlocked: usage?.blocked ?? 0 };
+      });
+
     const totalTabSwitches = participants.reduce((sum, p) => sum + (p.awaySessionCount || 0), 0);
     const activeTeams = new Set();
     participants.forEach(p => {
@@ -65,6 +72,10 @@ export async function POST(request: Request) {
       // after "Mark Reviewed", hiding that button.
       participant.isSubmissionsLocked = false;
       participant.awaySessionCount = 0; // so they aren't re-locked on the next switch
+      // Drop any away session still open from before the review, so the IDE
+      // doesn't resume and count it on the participant's next page load.
+      participant.currentlyAway = false;
+      participant.currentAwayStartedAt = undefined;
       if (note) {
         participant.notes.push({ adminId: session.userId as any, note });
       }
@@ -94,6 +105,8 @@ export async function POST(request: Request) {
     } else if (action === 'RELEASE_SUBMISSIONS') {
       participant.isSubmissionsLocked = false;
       participant.awaySessionCount = 0; // Reset so they don't immediately get locked again
+      participant.currentlyAway = false;
+      participant.currentAwayStartedAt = undefined;
       await participant.save();
       
       await IntegrityLog.create({

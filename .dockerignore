@@ -10,3 +10,5 @@ scratch
 npm-debug.log*
 Dockerfile
 docker-compose.yml
+docker-compose.monitoring.yml
+monitoring

@@ -172,6 +172,7 @@ export default function Round2ProblemPage({ params }: PageProps) {
           </>
         )}
         <CodingIDE
+          key={problemId}
           problemId={problemId}
           roundNumber={2}
           mode="relay"
