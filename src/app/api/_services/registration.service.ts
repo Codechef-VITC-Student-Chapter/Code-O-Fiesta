@@ -17,6 +17,7 @@ import User from '@/models/User';
 import { parseCsv } from '../_lib/csv';
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from '../_lib/errors';
 import { escapeHtml, isMailConfigured, sendMail } from '../_lib/mailer';
+import { recordDeviceEvent } from './device.service';
 
 import {
   mapCsvColumns,
@@ -394,6 +395,35 @@ export async function listRegistrations(): Promise<RegisteredTeam[]> {
 }
 
 /**
+ * Signs every member of a team out of their current device, so they can sign
+ * in on another one (for a dead laptop or cleared cookies). Returns how many
+ * members had an active session.
+ */
+export async function releaseTeamSessions(teamId: string): Promise<number> {
+  await connectDB();
+
+  const team = await Team.exists({ _id: teamId });
+  if (!team) throw new NotFoundError('Team not found');
+
+  const signedIn = await User.find({ teamId, role: UserRole.PARTICIPANT, sessionId: { $ne: null } })
+    .select('name teamId lastDevice')
+    .lean();
+  if (signedIn.length === 0) return 0;
+
+  await User.updateMany(
+    { _id: { $in: signedIn.map((u) => u._id) } },
+    { $set: { sessionId: null, sessionExpiresAt: null } },
+  );
+
+  await Promise.all(
+    signedIn.map((user) =>
+      recordDeviceEvent({ type: 'ADMIN_SIGNED_OUT', user, fromDevice: user.lastDevice?.label }),
+    ),
+  );
+  return signedIn.length;
+}
+
+/**
  * Issues a fresh password to one or both members of a team and emails it.
  * Passwords are stored hashed, so an existing one can never be re-sent — this
  * rotates it instead (and signs the member out of any active session).
@@ -425,6 +455,7 @@ export async function resendCredentials(
       const password = generatePassword();
       user.passwordHash = await argon2.hash(password);
       user.sessionId = null;
+      user.sessionExpiresAt = null;
       await user.save();
 
       const delivery = await deliverCredentials({

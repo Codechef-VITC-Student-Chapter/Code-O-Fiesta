@@ -117,6 +117,13 @@ export const registrationService = {
     });
   },
 
+  signOut(teamId: string): Promise<{ signedOut: number }> {
+    return apiCall(`/api/admin/registrations/${teamId}/sign-out`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+  },
+
   remove(teamId: string): Promise<{ success: true }> {
     return apiCall(`/api/admin/registrations/${teamId}`, {
       method: 'DELETE',

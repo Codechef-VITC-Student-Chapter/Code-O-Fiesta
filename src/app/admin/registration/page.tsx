@@ -174,6 +174,36 @@ function RegistrationContent() {
     }
   };
 
+  // Participants can only be signed in on one device. This frees the
+  // account when that device is lost, dead, or had its cookies cleared.
+  const handleSignOut = async (team: RegisteredTeam) => {
+    if (
+      !window.confirm(
+        `Sign "${team.name}" out of their current devices? They will need to sign in again.`,
+      )
+    ) {
+      return;
+    }
+
+    setBusyTeamId(team.id);
+    setRowNotice(null);
+    try {
+      const { signedOut } = await registrationService.signOut(team.id);
+      setRowNotice({
+        teamId: team.id,
+        kind: 'ok',
+        text:
+          signedOut === 0
+            ? 'No member was signed in.'
+            : `Signed out ${signedOut} member${signedOut === 1 ? '' : 's'}. They can now sign in on another device.`,
+      });
+    } catch (err) {
+      setRowNotice({ teamId: team.id, kind: 'bad', text: err instanceof Error ? err.message : 'Sign out failed' });
+    } finally {
+      setBusyTeamId(null);
+    }
+  };
+
   const handleRemove = async (team: RegisteredTeam) => {
     if (!window.confirm(`Remove "${team.name}" and its member accounts? This cannot be undone.`)) return;
 
@@ -391,6 +421,15 @@ function RegistrationContent() {
                               onClick={() => handleResend(team)}
                             >
                               {busyTeamId === team.id ? 'Working…' : 'Resend'}
+                            </button>
+                            <button
+                              type="button"
+                              className="hd-btn hd-btn-ghost hd-btn-sm"
+                              disabled={busyTeamId === team.id}
+                              title="Sign members out of their current devices so they can sign in on another"
+                              onClick={() => handleSignOut(team)}
+                            >
+                              Sign out
                             </button>
                             <button
                               type="button"
