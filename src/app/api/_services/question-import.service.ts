@@ -219,6 +219,7 @@ export async function importProblems(
         round3Constraints: problem.round3Constraints ?? { recursionRequired: false, noLoops: false, maxLines: null },
         cpuTimeLimit: problem.cpuTimeLimit,
         memoryLimit: problem.memoryLimit,
+        referenceSolution: problem.referenceSolution,
         isActive: activate,
       });
       taken.add(key);

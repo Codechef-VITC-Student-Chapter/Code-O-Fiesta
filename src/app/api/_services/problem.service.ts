@@ -138,6 +138,7 @@ export async function selectProblemsForTopic(topic: Round1Topic, count = 3) {
   const problems = await Problem.aggregate([
     { $match: { topic, roundNumber: 1, isActive: true } },
     { $sample: { size: count } },
+    { $project: { referenceSolution: 0 } }, // admin-only field
   ]);
   return problems;
 }

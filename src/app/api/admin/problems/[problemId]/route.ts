@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Problem from '@/models/Problem';
 import { requireAdmin } from '@/app/api/_lib/authorization';
 import { errorResponse } from '@/app/api/_lib/response';
+import { readReferenceSolution } from '@/app/api/_validators/question-import';
 
 // Every handler here exposes or changes hidden test cases, so all of them
 // require an admin session (the middleware lets /api requests through).
@@ -17,7 +18,7 @@ export async function GET(
     
     await connectDB();
     
-    const problem = await Problem.findById(problemId);
+    const problem = await Problem.findById(problemId).select('+referenceSolution');
     if (!problem) {
       return NextResponse.json({ error: 'Problem not found' }, { status: 404 });
     }
@@ -41,10 +42,22 @@ export async function PUT(
     
     await connectDB();
     
-    const updatedProblem = await Problem.findByIdAndUpdate(problemId, body, { 
-      new: true, 
-      runValidators: true 
-    });
+    // The reference solution is replaced as a whole, or removed when its code is blank.
+    const { referenceSolution, ...fields } = body ?? {};
+    const update: Record<string, unknown> = { ...fields };
+    if ('referenceSolution' in (body ?? {})) {
+      const reference = readReferenceSolution(referenceSolution);
+      if (!reference.ok) {
+        return NextResponse.json({ error: reference.error }, { status: 400 });
+      }
+      if (reference.value) update.referenceSolution = reference.value;
+      else update.$unset = { referenceSolution: 1 };
+    }
+
+    const updatedProblem = await Problem.findByIdAndUpdate(problemId, update, {
+      new: true,
+      runValidators: true
+    }).select('+referenceSolution');
     
     if (!updatedProblem) {
       return NextResponse.json({ error: 'Problem not found' }, { status: 404 });

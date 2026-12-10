@@ -1,6 +1,7 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
 
 import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
+import { REFERENCE_LANGUAGES } from '@/config/question-import';
 
 const ExampleSchema = new Schema(
   {
@@ -37,6 +38,22 @@ const TestCaseSchema = new Schema(
       trim: true,
       maxlength: 1000,
       default: undefined,
+    },
+  },
+  { _id: false, strict: true },
+);
+
+const ReferenceSolutionSchema = new Schema(
+  {
+    language: {
+      type: String,
+      enum: REFERENCE_LANGUAGES,
+      required: true,
+    },
+    code: {
+      type: String,
+      required: true,
+      maxlength: 50000,
     },
   },
   { _id: false, strict: true },
@@ -120,6 +137,14 @@ const ProblemSchema = new Schema(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    // A correct solution, used by admins to run the test cases. Admins only:
+    // `select: false` keeps it out of every query unless one asks for it with
+    // .select('+referenceSolution'), so participant APIs never see it.
+    referenceSolution: {
+      type: ReferenceSolutionSchema,
+      select: false,
+      default: undefined,
     },
   },
   {

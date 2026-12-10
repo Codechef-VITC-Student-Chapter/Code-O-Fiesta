@@ -49,6 +49,7 @@ interface ProblemData {
   cpuTimeLimit: number;
   memoryLimit: number;
   isActive: boolean;
+  referenceSolution?: ReferenceSolution | null;
 }
 
 const defaultProblem: ProblemData = {
@@ -84,7 +85,7 @@ function AdminQuestionsContent() {
   const [editingProblem, setEditingProblem] = useState<ProblemData | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Test runner: the solution used to run the cases in the dialog (never saved),
+  // Test runner: the solution used to run the cases in the dialog (saved with the problem, admins only),
   // and the last result per case. Results are keyed by the case object, so they
   // follow a case when it is dragged and disappear once it is edited.
   const [reference, setReference] = useState<ReferenceSolution>({ language: 'python', code: '' });
@@ -127,7 +128,12 @@ function AdminQuestionsContent() {
     } else {
       setEditingProblem({ ...defaultProblem });
     }
-
+    setReference(
+      problem?.referenceSolution
+        ? { language: problem.referenceSolution.language, code: problem.referenceSolution.code }
+        : { language: 'python', code: '' },
+    );
+    setResults(new Map());
     setIsModalOpen(true);
   };
 
@@ -235,7 +241,8 @@ function AdminQuestionsContent() {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProblem),
+        // A blank solution is sent as null, which removes a saved one.
+        body: JSON.stringify({ ...editingProblem, referenceSolution: reference.code.trim() ? reference : null }),
       });
       
       if (!res.ok) {
@@ -658,7 +665,8 @@ function AdminQuestionsContent() {
                   <p className="text-sm text-charcoal">
                     Paste a correct solution, then press Run on any example or test case below, or run them all at once.
                     A case you add by hand can take its expected output from what the solution prints. The solution is
-                    only used here and is not saved. Python runs as 3.8 on Judge0.
+                    saved with the problem when you click Save Problem, and only admins can see it. Clear the code to
+                    remove it. Python runs as 3.8 on Judge0.
                   </p>
                   <label className="flex items-center gap-2 text-sm">
                     <span className="hd-field-label mb-0">Language</span>

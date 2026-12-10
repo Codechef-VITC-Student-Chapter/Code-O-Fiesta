@@ -8,6 +8,26 @@ import {
   REFERENCE_LANGUAGES,
 } from '@/config/question-import';
 
+/** A correct solution, kept with the problem for admins only. */
+export const referenceSolutionSchema = z.object({
+  language: z.enum(REFERENCE_LANGUAGES),
+  code: z.string().min(1, 'Reference solution code is empty').max(50000),
+});
+
+/**
+ * Reads a reference solution from an admin request: a valid one is returned,
+ * blank code means "none" (null), and anything else is an error message.
+ */
+export function readReferenceSolution(value: unknown): { ok: true; value: z.infer<typeof referenceSolutionSchema> | null } | { ok: false; error: string } {
+  if (value == null) return { ok: true, value: null };
+  const code = (value as { code?: unknown }).code;
+  if (typeof code === 'string' && code.trim() === '') return { ok: true, value: null };
+  const parsed = referenceSolutionSchema.safeParse(value);
+  return parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid reference solution' };
+}
+
 const text = (label: string, max: number) =>
   z
     .string({ error: `${label} is required` })
@@ -72,13 +92,8 @@ export const importedProblemSchema = z.object({
     .optional(),
   cpuTimeLimit: z.number().min(0.5).max(10).optional().default(2),
   memoryLimit: z.number().int().min(16000).max(512000).optional().default(128000),
-  // Used only to check the expected outputs; never stored.
-  referenceSolution: z
-    .object({
-      language: z.enum(REFERENCE_LANGUAGES),
-      code: z.string().min(1, 'Reference solution code is empty').max(50000),
-    })
-    .optional(),
+  // Checks the expected outputs, then is stored with the problem (admins only).
+  referenceSolution: referenceSolutionSchema.optional(),
 });
 
 export type ImportedProblem = z.infer<typeof importedProblemSchema>;

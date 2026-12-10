@@ -161,6 +161,7 @@ export async function POST(
       const fallbackProblems = await Problem.aggregate([
         { $match: { roundNumber: 1, isActive: true, _id: { $nin: existingIds } } },
         { $sample: { size: 3 - problems.length } },
+        { $project: { referenceSolution: 0 } }, // admin-only field
       ]);
       problems = [...problems, ...fallbackProblems];
     }
