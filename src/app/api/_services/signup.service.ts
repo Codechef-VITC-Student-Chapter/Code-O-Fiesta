@@ -10,7 +10,7 @@ import User from '@/models/User';
 
 import { ApiError, ConflictError, ForbiddenError, UnauthorizedError } from '../_lib/errors';
 import { isMailConfigured } from '../_lib/mailer';
-import type { SessionPayload } from '../_lib/auth';
+import { SESSION_MAX_AGE_SECONDS, type SessionPayload } from '../_lib/auth';
 import type { SignupInput, TeamCredentialsInput } from '../_validators/auth';
 
 import { sendVerificationEmail } from './email-verification.service';
@@ -160,6 +160,7 @@ export async function signupUser(input: SignupInput, appUrl: string | null): Pro
       teamId: null,
       isActive: true,
       sessionId: crypto.randomUUID(),
+      sessionExpiresAt: new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000),
       emailVerified: !requireEmailVerification,
     });
   } finally {
