@@ -122,6 +122,16 @@ function AdminContent() {
     }
   };
 
+  const handleToggleCustomCheck = async (roundNumber: number, enabled: boolean) => {
+    try {
+      await adminService.updateRoundSettings(roundNumber, { checkCustomInput: enabled });
+      await fetchAdminData(false);
+    } catch (err) {
+      console.error('Error updating round settings:', err);
+      alert(err instanceof Error ? err.message : 'Could not update the round setting');
+    }
+  };
+
   const handleAdjustTime = async (roundNumber: number, durationSeconds: number) => {
     try {
       const res = await adminService.overrideRoundDuration(roundNumber, durationSeconds);
@@ -207,6 +217,7 @@ function AdminContent() {
           onResumeRound={handleResumeRound}
           onCompleteRound={handleCompleteRound}
           onRestartRound={handleRestartRound}
+          onToggleCustomCheck={handleToggleCustomCheck}
         />
 
         {/* Timer status if a round is active */}
