@@ -6,6 +6,7 @@ import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
+import QuestionImportPanel from '@/components/admin/QuestionImportPanel';
 
 import { ProblemDifficulty, ProblemTopic } from '@/constants/event';
 
@@ -80,6 +81,7 @@ function AdminQuestionsContent() {
 
   // Filters
   const [roundFilter, setRoundFilter] = useState<string>('all');
+  const [showImport, setShowImport] = useState(false);
 
   const fetchProblems = async () => {
     setLoading(true);
@@ -244,15 +246,26 @@ function AdminQuestionsContent() {
       subtitle="Manage contest problems, test cases, and constraints"
       nav={<AdminNav />}
       actions={
-        <button
-          onClick={() => handleOpenModal()}
-          className="hd-btn hd-btn-primary hd-btn-sm"
-        >
-          + Create Problem
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowImport((open) => !open)}
+            className="hd-btn hd-btn-ghost hd-btn-sm"
+            aria-expanded={showImport}
+          >
+            {showImport ? 'Close bulk import' : 'Bulk import (AI)'}
+          </button>
+          <button
+            onClick={() => handleOpenModal()}
+            className="hd-btn hd-btn-primary hd-btn-sm"
+          >
+            + Create Problem
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col gap-6">
+        {showImport && <QuestionImportPanel onImported={fetchProblems} />}
+
         {/* Filters */}
         <div className="hd-card-flat flex flex-wrap gap-3 sm:gap-4 items-center p-4">
           <span className="hd-label text-ink">Filter by Round:</span>
