@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   try {
     const session = await requireAdmin(request);
     const body = await request.json();
-    const { strictMode, copyPasteBlocker, maxTabSwitches, reason } = body;
+    const { strictMode, copyPasteBlocker, maxTabSwitches, singleDeviceLogin, blockMobileRounds, reason } = body;
     
     await connectDB();
     
@@ -90,6 +90,28 @@ export async function POST(request: Request) {
       });
     }
     
+    if (typeof singleDeviceLogin === 'boolean' && singleDeviceLogin !== (settings.singleDeviceLogin ?? true)) {
+      settings.singleDeviceLogin = singleDeviceLogin;
+
+      await IntegrityLog.create({
+        userId: session.userId,
+        type: 'ADMIN_ACTION',
+        details: `SINGLE_DEVICE_LOGIN_${singleDeviceLogin ? 'ENABLED' : 'DISABLED'}: ${reason || 'Admin toggled single-device login'}`,
+        severity: 'NONE'
+      });
+    }
+
+    if (typeof blockMobileRounds === 'boolean' && blockMobileRounds !== (settings.blockMobileRounds ?? true)) {
+      settings.blockMobileRounds = blockMobileRounds;
+
+      await IntegrityLog.create({
+        userId: session.userId,
+        type: 'ADMIN_ACTION',
+        details: `MOBILE_ROUND_BLOCK_${blockMobileRounds ? 'ENABLED' : 'DISABLED'}: ${reason || 'Admin toggled the mobile round block'}`,
+        severity: 'NONE'
+      });
+    }
+
     await settings.save();
     
     return NextResponse.json({ success: true, settings });
