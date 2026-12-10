@@ -5,6 +5,10 @@
 // background polling (as the IDE does), "thinking", Run on the examples, and
 // sometimes Submit followed by polling for the verdict.
 //
+// On the practice problems from scripts/loadtest-problems.ts it sends a correct
+// solution (Python, C++ or Java) most of the time and wrong code otherwise, so
+// Judge0 sees realistic work. On any other problem it sends wrong code.
+//
 // Round 1 must be ACTIVE before the test starts. See loadtest/README.md.
 //
 // Environment:
@@ -14,17 +18,21 @@
 //   PROFILE            steady (default): ramp up over 2 min, hold, ramp down
 //                      burst: everyone runs and submits at once, like a round start
 //   HOLD               how long steady holds full load (default 8m)
+//   CORRECT            share of Runs/Submits that send a correct solution (default 0.7)
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
+import { SOLUTIONS_BY_TITLE } from './problems.js';
+
 const BASE_URL = (__ENV.BASE_URL || 'https://codeofiesta.duckdns.org').replace(/\/+$/, '');
 const PASSWORD = __ENV.LOADTEST_PASSWORD;
 const USERS = Number(__ENV.USERS || 100);
 const PROFILE = __ENV.PROFILE || 'steady';
 const BURST = PROFILE === 'burst';
+const CORRECT = Number(__ENV.CORRECT || 0.7);
 
 if (!PASSWORD) {
   throw new Error('Set LOADTEST_PASSWORD (the password used with scripts/loadtest-users.ts).');
@@ -77,8 +85,8 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const OK_OR_COOLDOWN = http.expectedStatuses(200, 429);
 const PATHS = ['TRIANGLE', 'CIRCLE', 'SQUARE', 'STAR'];
 
-// Each program echoes its input, so it compiles and runs like a real solution
-// but rarely passes: the test measures load, not answers.
+// Wrong programs, one per language: each echoes its input, so it compiles and
+// runs like a real solution but fails.
 const PROGRAMS = [
   {
     language: 'python',
@@ -102,7 +110,7 @@ const PROGRAMS = [
 ];
 
 // Module-level state is per VU in k6: one participant per VU.
-const state = { loggedIn: false, problemIds: [] };
+const state = { loggedIn: false, problems: [] };
 
 function identity() {
   const id = exec.vu.idInTest; // 1, 2, 3, ...
@@ -111,13 +119,21 @@ function identity() {
   return { team, member, email: `lt-${String(team).padStart(3, '0')}-${member}@loadtest.invalid` };
 }
 
-function pickProgram() {
+// Picks a language by weight, then the correct solution for this problem
+// (when there is one) or the wrong program.
+function pickProgram(problem) {
   let roll = Math.random() * 100;
+  let wrong = PROGRAMS[0];
   for (const program of PROGRAMS) {
     roll -= program.weight;
-    if (roll < 0) return program;
+    if (roll < 0) {
+      wrong = program;
+      break;
+    }
   }
-  return PROGRAMS[0];
+  const solution = SOLUTIONS_BY_TITLE[problem.title]?.[wrong.language];
+  if (solution && Math.random() < CORRECT) return { language: wrong.language, code: solution };
+  return wrong;
 }
 
 function between(min, max) {
@@ -158,7 +174,9 @@ function loadProblems() {
   const questions = http.get(`${BASE_URL}/api/rounds/1/questions`, { tags: { name: 'questions' } });
   check(questions, { 'questions ok': (r) => r.status === 200 });
   const list = json(questions);
-  state.problemIds = Array.isArray(list) ? list.map((p) => p.id).filter(Boolean) : [];
+  state.problems = Array.isArray(list)
+    ? list.filter((p) => p.id).map((p) => ({ id: p.id, title: p.title }))
+    : [];
 }
 
 // What the open IDE requests by itself every few seconds.
@@ -227,9 +245,9 @@ export default function () {
     }
   }
 
-  if (state.problemIds.length === 0) {
+  if (state.problems.length === 0) {
     loadProblems();
-    if (state.problemIds.length === 0) {
+    if (state.problems.length === 0) {
       sleep(5); // path not chosen yet, or the round isn't active
       return;
     }
@@ -240,8 +258,9 @@ export default function () {
   // Reading and typing. A burst skips most of it, like a round-start rush.
   sleep(BURST ? between(0, 3) : between(15, 35));
 
-  const problemId = state.problemIds[Math.floor(Math.random() * state.problemIds.length)];
-  const program = pickProgram();
+  const problem = state.problems[Math.floor(Math.random() * state.problems.length)];
+  const problemId = problem.id;
+  const program = pickProgram(problem);
 
   runExamples(problemId, program);
 
