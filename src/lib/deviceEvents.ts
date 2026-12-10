@@ -31,6 +31,17 @@ export function useDeviceEvents() {
   return { events: data?.events ?? [], loading: !data && !error, error };
 }
 
+/** Frees the participant's account so they can sign in on another device. */
+export async function signOutParticipant(userId: string): Promise<{ signedOut: boolean }> {
+  const res = await fetch(`/api/admin/users/${userId}/sign-out`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Sign out failed');
+  return data;
+}
+
 export const DEVICE_EVENT_LABEL: Record<DeviceEventType, string> = {
   LOGIN_BLOCKED: 'Second device blocked',
   DEVICE_SWITCHED: 'Device switched',

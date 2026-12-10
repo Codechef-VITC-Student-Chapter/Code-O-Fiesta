@@ -6,7 +6,10 @@ import connectDB from '@/lib/db';
 import DeviceEvent, { type DeviceEventType } from '@/models/DeviceEvent';
 import GlobalSettings from '@/models/GlobalSettings';
 import Team from '@/models/Team';
+import User from '@/models/User';
+import { UserRole } from '@/constants/event';
 
+import { NotFoundError } from '../_lib/errors';
 import { getClientIp } from '../_lib/rate-limit';
 
 export type DeviceSettings = {
@@ -120,6 +123,27 @@ export async function recordDeviceEvent(input: RecordInput): Promise<void> {
   } catch (error) {
     console.error('[device-events] failed to record event', error);
   }
+}
+
+/**
+ * Frees one participant account so it can sign in on another device. Works
+ * for accounts without a team too. Returns false when it wasn't signed in.
+ */
+export async function releaseUserSession(userId: string): Promise<boolean> {
+  await connectDB();
+
+  const user = await User.findOne({ _id: userId, role: { $ne: UserRole.ADMIN } })
+    .select('name teamId sessionId lastDevice')
+    .lean();
+  if (!user) throw new NotFoundError('Participant not found');
+  if (!user.sessionId) return false;
+
+  await User.updateOne(
+    { _id: user._id },
+    { $set: { sessionId: null, sessionExpiresAt: null } },
+  );
+  await recordDeviceEvent({ type: 'ADMIN_SIGNED_OUT', user, fromDevice: user.lastDevice?.label ?? undefined });
+  return true;
 }
 
 export async function listDeviceEvents(limit = 50) {

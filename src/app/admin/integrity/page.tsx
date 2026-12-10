@@ -14,6 +14,7 @@ import {
   formatEventTime,
   useDeviceEvents,
 } from '@/lib/deviceEvents';
+import SignOutParticipantButton from '@/components/admin/SignOutParticipantButton';
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -391,7 +392,7 @@ function IntegrityContent() {
           <p className="px-6 py-5 text-sm text-muted">Loading...</p>
         ) : deviceEvents.length === 0 ? (
           <p className="px-6 py-5 text-sm text-charcoal">
-            No device switches yet. Refused second-device logins, device switches and organizer sign-outs will show up here.
+            No device switches yet. Refused second-device logins, device switches and organizer sign-outs will show up here. A refused login has a button to sign the old device out.
           </p>
         ) : (
           <div className="overflow-x-auto max-h-[24rem] overflow-y-auto">
@@ -403,6 +404,7 @@ function IntegrityContent() {
                   <th className="px-6">Participant</th>
                   <th className="px-6">Details</th>
                   <th className="px-6">IP</th>
+                  <th className="px-6">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -425,6 +427,11 @@ function IntegrityContent() {
                     <td className="px-6 font-bold">{deviceEventWho(event)}</td>
                     <td className="px-6 text-charcoal">{describeDeviceEvent(event)}</td>
                     <td className="px-6 font-mono text-muted">{event.ip || '—'}</td>
+                    <td className="px-6">
+                      {event.type === 'LOGIN_BLOCKED' && (
+                        <SignOutParticipantButton userId={event.userId} who={deviceEventWho(event)} />
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -9,6 +9,7 @@ import {
   formatEventTime,
   useDeviceEvents,
 } from '@/lib/deviceEvents';
+import SignOutParticipantButton from './SignOutParticipantButton';
 
 // Newest event this browser has dismissed, kept per browser so each organizer
 // clears their own alerts.
@@ -94,6 +95,11 @@ export default function DeviceEventAlerts() {
             </div>
             <p className="text-sm text-ink mt-0.5">{deviceEventWho(event)}</p>
             <p className="text-xs text-charcoal mt-0.5">{describeDeviceEvent(event)}</p>
+            {event.type === 'LOGIN_BLOCKED' && (
+              <div className="mt-2">
+                <SignOutParticipantButton userId={event.userId} who={deviceEventWho(event)} />
+              </div>
+            )}
           </li>
         ))}
       </ul>
