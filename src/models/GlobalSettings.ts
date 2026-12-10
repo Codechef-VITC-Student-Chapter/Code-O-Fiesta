@@ -20,6 +20,10 @@ export interface IGlobalSettings extends Document {
   strictMode: boolean;
   copyPasteBlocker: boolean;
   maxTabSwitches: number;
+  // One signed-in device per participant account. Off = newest login wins.
+  singleDeviceLogin: boolean;
+  // Rounds can't be attempted from phones or tablets.
+  blockMobileRounds: boolean;
   assistant?: AssistantSettings;
   registration?: RegistrationSettings;
   updatedAt: Date;
@@ -75,6 +79,8 @@ const GlobalSettingsSchema: Schema<IGlobalSettings> = new Schema(
     strictMode: { type: Boolean, default: true },
     copyPasteBlocker: { type: Boolean, default: false },
     maxTabSwitches: { type: Number, default: 5 },
+    singleDeviceLogin: { type: Boolean, default: true },
+    blockMobileRounds: { type: Boolean, default: true },
     assistant: { type: AssistantSettingsSchema, default: undefined },
     registration: { type: RegistrationSettingsSchema, default: undefined },
   },

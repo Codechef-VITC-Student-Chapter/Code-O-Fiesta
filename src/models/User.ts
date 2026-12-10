@@ -75,6 +75,27 @@ const UserSchema = new Schema(
       type: String,
       default: null,
     },
+    // When the signed-in device's session token runs out. A participant can
+    // only sign in on a new device once the old one logs out, this time
+    // passes, or an admin signs the account out.
+    sessionExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    // The browser this account last signed in from. Kept after logout, so a
+    // login from a different browser can be reported as a device switch.
+    lastDevice: {
+      type: new Schema(
+        {
+          id: { type: String, required: true },
+          label: { type: String, default: '' },
+          ip: { type: String, default: '' },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // Only self-signed-up accounts set this. false = waiting for the user to
     // click the link in the verification email. Missing (admin-registered or
     // older accounts) counts as verified, since those credentials were emailed.
