@@ -277,3 +277,223 @@ On-demand prices, approximate:
 Add a few cents a day for each disk and, while a VM is stopped, for its
 Elastic IP. A forgotten setup of five VMs costs about $350 a month, so set
 a budget alert (Billing → Budgets) and delete what you no longer need.
+
+## Appendix: k6 before and after
+
+Both runs used the same command, data and app server, on 15 December 2026:
+
+```bash
+~/k6run.sh -e USERS=100 -e PROFILE=steady -e HOLD=8m
+```
+
+The only change between them was adding three Judge0 worker VMs.
+
+### Every k6 metric, side by side
+
+| k6 metric | Before: 1 Judge0 VM (2 vCPU) | After: main + 3 workers (8 vCPU) | Change |
+|---|---|---|---|
+| **Thresholds** | | | |
+| `checks` rate > 99% | ✗ 72.23% | ✓ 100.00% | passes |
+| `http_req_duration{name:run}` p95 < 10 s | ✗ 1m0s | ✓ 2.51 s | 24× faster |
+| `http_req_failed` rate < 1% | ✗ 4.61% | ✓ 0.00% | passes |
+| `run_pending` rate < 1% | ✗ 37.95% | ✓ 0.00% | passes |
+| **Checks** | | | |
+| `checks_total` | 1,120 | 2,797 | 2.5× more |
+| `checks_succeeded` | 809 (72.23%) | 2,797 (100%) | |
+| `checks_failed` | 311 (27.76%) | 0 (0%) | |
+| login ok | ✓ | ✓ | |
+| questions ok | ✓ | ✓ | |
+| run ok | ✗ 55% (382 ✓ / 309 ✗) | ✓ 100% | |
+| submit ok | ✗ 99% (227 ✓ / 2 ✗) | ✓ 100% | |
+| **Judging** | | | |
+| `run_pending` | 145 of 382 | 0 of 1,994 | |
+| `submit_to_verdict` avg | 37.82 s | 1.73 s | 22× faster |
+| `submit_to_verdict` median | 37.31 s | 1.08 s | 35× faster |
+| `submit_to_verdict` p90 | 57.11 s | 3.09 s | |
+| `submit_to_verdict` p95 | 1m1s | 3.13 s | |
+| `submit_to_verdict` max | 1m38s | 6.16 s | |
+| `verdicts` | 214 (0.31/s) | 602 (0.88/s) | 2.8× more |
+| `cooldown_hits` | 15 | 81 | more Submits made |
+| **HTTP** | | | |
+| `http_reqs` | 8,587 (12.47/s) | 9,962 (14.49/s) | |
+| `http_req_failed` | 396 of 8,587 | 0 of 9,962 | |
+| `http_req_duration` avg | 3.8 s | 227.01 ms | |
+| `http_req_duration` median | 17.86 ms | 4.89 ms | |
+| `http_req_duration` p90 | 993.06 ms | 868.95 ms | |
+| `http_req_duration` p95 | 32.57 s | 1.48 s | |
+| `http_req_duration` max | 1m0s | 4.56 s | |
+| Run (`{name:run}`) avg | 42.57 s | 1.08 s | 39× faster |
+| Run (`{name:run}`) median | 55.38 s | 868.92 ms | |
+| Run (`{name:run}`) p90 | 1m0s | 2.08 s | |
+| Run (`{name:run}`) max | 1m0s | 4.56 s | |
+| **Execution** | | | |
+| `iterations` | 674 (0.98/s) | 1,989 (2.89/s) | 3× more |
+| `iteration_duration` avg | 1m22s | 29.23 s | |
+| `iteration_duration` max | 3m13s | 50.16 s | |
+| interrupted iterations | 61 | 8 | |
+| `vus_max` | 100 | 100 | |
+| **Network** | | | |
+| `data_received` | 3.4 MB | 4.8 MB | |
+| `data_sent` | 907 kB | 1.5 MB | |
+
+In the "before" run, Runs waited so long in Judge0's queue that many hit
+k6's default 60-second request timeout, which is why the Run times stop at
+exactly 1m0s. The failed requests and the failed `run ok` checks are
+those same timed-out Runs: one cause, Judge0 out of CPU.
+
+### Charts
+
+Seconds; lower is better.
+
+```mermaid
+xychart-beta
+    title "Run response time, p95 (seconds)"
+    x-axis ["Before (2 vCPU)", "After (8 vCPU)"]
+    y-axis "seconds" 0 --> 60
+    bar [60, 2.51]
+```
+
+```mermaid
+xychart-beta
+    title "Submit to verdict, average (seconds)"
+    x-axis ["Before (2 vCPU)", "After (8 vCPU)"]
+    y-axis "seconds" 0 --> 40
+    bar [37.82, 1.73]
+```
+
+```mermaid
+xychart-beta
+    title "Runs left pending (%)"
+    x-axis ["Before (2 vCPU)", "After (8 vCPU)"]
+    y-axis "percent" 0 --> 40
+    bar [37.95, 0]
+```
+
+Higher is better:
+
+```mermaid
+xychart-beta
+    title "Work completed in 11 minutes"
+    x-axis ["Iterations", "Verdicts", "Checks passed"]
+    y-axis "count" 0 --> 3000
+    bar [674, 214, 809]
+    bar [1989, 602, 2797]
+```
+
+In the last chart, the first bar of each pair is "before" and the second
+is "after".
+
+### Raw k6 output: before (1 Judge0 VM)
+
+```text
+  █ THRESHOLDS
+
+    checks
+    ✗ 'rate>0.99' rate=72.23%
+
+    http_req_duration{name:run}
+    ✗ 'p(95)<10000' p(95)=1m0s
+
+    http_req_failed
+    ✗ 'rate<0.01' rate=4.61%
+
+    run_pending
+    ✗ 'rate<0.01' rate=37.95%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 1120   1.626015/s
+    checks_succeeded...: 72.23% 809 out of 1120
+    checks_failed......: 27.76% 311 out of 1120
+
+    ✓ login ok
+    ✓ questions ok
+    ✗ run ok
+      ↳  55% — ✓ 382 / ✗ 309
+    ✗ submit ok
+      ↳  99% — ✓ 227 / ✗ 2
+
+    CUSTOM
+    cooldown_hits..................: 15     0.021777/s
+    run_pending....................: 37.95% 145 out of 382
+    submit_to_verdict..............: avg=37.82s min=1.04s    med=37.31s  max=1m38s  p(90)=57.11s   p(95)=1m1s
+    verdicts.......................: 214    0.310685/s
+
+    HTTP
+    http_req_duration..............: avg=3.8s   min=2.23ms   med=17.86ms max=1m0s   p(90)=993.06ms p(95)=32.57s
+      { expected_response:true }...: avg=1.4s   min=2.23ms   med=17.44ms max=59.92s p(90)=359.7ms  p(95)=1.25s
+      { name:run }.................: avg=42.57s min=435.08ms med=55.38s  max=1m0s   p(90)=1m0s     p(95)=1m0s
+    http_req_failed................: 4.61%  396 out of 8587
+    http_reqs......................: 8587   12.466595/s
+
+    EXECUTION
+    iteration_duration.............: avg=1m22s  min=17.59s   med=1m21s   max=3m13s  p(90)=2m11s    p(95)=2m20s
+    iterations.....................: 674    0.978512/s
+    vus............................: 1      min=0           max=100
+    vus_max........................: 100    min=100         max=100
+
+    NETWORK
+    data_received..................: 3.4 MB 5.0 kB/s
+    data_sent......................: 907 kB 1.3 kB/s
+
+running (11m28.8s), 000/100 VUs, 674 complete and 61 interrupted iterations
+participants ✓ [ 100% ] 000/100 VUs  11m0s
+level=error msg="thresholds on metrics 'checks, http_req_duration{name:run}, http_req_failed, run_pending' have been crossed"
+```
+
+### Raw k6 output: after (main + 3 workers)
+
+```text
+  █ THRESHOLDS
+
+    checks
+    ✓ 'rate>0.99' rate=100.00%
+
+    http_req_duration{name:run}
+    ✓ 'p(95)<10000' p(95)=2.51s
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    run_pending
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 2797    4.067766/s
+    checks_succeeded...: 100.00% 2797 out of 2797
+    checks_failed......: 0.00%   0 out of 2797
+
+    ✓ login ok
+    ✓ questions ok
+    ✓ run ok
+    ✓ submit ok
+
+    CUSTOM
+    cooldown_hits..................: 81     0.117801/s
+    run_pending....................: 0.00%  0 out of 1994
+    submit_to_verdict..............: avg=1.73s    min=1.03s    med=1.08s    max=6.16s  p(90)=3.09s    p(95)=3.13s
+    verdicts.......................: 602    0.875508/s
+
+    HTTP
+    http_req_duration..............: avg=227.01ms min=2.07ms   med=4.89ms   max=4.56s  p(90)=868.95ms p(95)=1.48s
+      { expected_response:true }...: avg=227.01ms min=2.07ms   med=4.89ms   max=4.56s  p(90)=868.95ms p(95)=1.48s
+      { name:run }.................: avg=1.08s    min=428.88ms med=868.92ms max=4.56s  p(90)=2.08s    p(95)=2.51s
+    http_req_failed................: 0.00%  0 out of 9962
+    http_reqs......................: 9962   14.488054/s
+
+    EXECUTION
+    iteration_duration.............: avg=29.23s   min=15.5s    med=29.16s   max=50.16s p(90)=39.18s   p(95)=42.61s
+    iterations.....................: 1989   2.892666/s
+    vus............................: 1      min=0         max=100
+    vus_max........................: 100    min=100       max=100
+
+    NETWORK
+    data_received..................: 4.8 MB 7.0 kB/s
+    data_sent......................: 1.5 MB 2.2 kB/s
+
+running (11m27.6s), 000/100 VUs, 1989 complete and 8 interrupted iterations
+participants ✓ [ 100% ] 000/100 VUs  11m0s
+```
