@@ -135,15 +135,17 @@ set_conf MAX_CPU_TIME_LIMIT "$MAX_CPU_TIME_LIMIT"
 set_conf MAX_WALL_TIME_LIMIT "$MAX_WALL_TIME_LIMIT"
 set_conf ENABLE_ADDITIONAL_FILES true
 set_conf ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT false
-chmod 600 "$CONF"
+# The server and workers read this file inside their containers as a
+# non-root user, so it must be world-readable (only root and ubuntu log in).
+chmod 644 "$CONF"
 
 log "Starting workers only (no server, Postgres or Redis on this VM)"
 cd "$INSTALL_DIR"
-docker compose up -d --no-deps workers
+docker compose up -d --no-deps --force-recreate workers
 
 sleep 20
 if ! docker compose ps --status running --services | grep -qx workers; then
-  echo "The workers container is not running. Check: cd $INSTALL_DIR && docker compose logs workers" >&2
+  echo "The workers container is not running. Check: cd $INSTALL_DIR && sudo docker compose logs workers" >&2
   exit 1
 fi
 docker compose logs --tail 20 workers

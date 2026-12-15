@@ -105,13 +105,17 @@ log "Configuring judge0.conf"
 [ -n "$(get_conf POSTGRES_PASSWORD)" ] || set_conf POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(get_conf AUTHN_TOKEN)" ]       || set_conf AUTHN_TOKEN "$(openssl rand -hex 32)"
 set_conf AUTHN_HEADER X-Auth-Token
+set_conf REDIS_PORT 6379
+set_conf POSTGRES_PORT 5432
 set_conf MAX_CPU_TIME_LIMIT "$MAX_CPU_TIME_LIMIT"
 set_conf MAX_WALL_TIME_LIMIT "$MAX_WALL_TIME_LIMIT"
 set_conf MAX_QUEUE_SIZE 500
 set_conf ENABLE_ADDITIONAL_FILES true
 # Per-process limits break Java (docs/judging.md).
 set_conf ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT false
-chmod 600 "$CONF"
+# The server and workers read this file inside their containers as a
+# non-root user, so it must be world-readable (only root and ubuntu log in).
+chmod 644 "$CONF"
 
 PRIVATE_IP=$(ip route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
 
@@ -134,7 +138,8 @@ log "Starting Judge0"
 cd "$INSTALL_DIR"
 docker compose up -d db redis
 sleep 15
-docker compose up -d
+# Recreate so a rerun picks up any change to judge0.conf.
+docker compose up -d --force-recreate server workers
 
 TOKEN=$(get_conf AUTHN_TOKEN)
 log "Waiting for Judge0 to answer"
@@ -146,7 +151,7 @@ for _ in $(seq 1 60); do
   sleep 5
 done
 if [ -z "${READY:-}" ]; then
-  echo "Judge0 did not answer within 5 minutes. Check: cd $INSTALL_DIR && docker compose logs server" >&2
+  echo "Judge0 did not answer within 5 minutes. Check: cd $INSTALL_DIR && sudo docker compose logs server" >&2
   exit 1
 fi
 
@@ -157,7 +162,7 @@ RESULT=$(curl -fsS -X POST -H "X-Auth-Token: $TOKEN" -H 'Content-Type: applicati
 echo "$RESULT"
 if ! echo "$RESULT" | grep -q '"stdout":"ok\\n"'; then
   echo
-  echo "The test program did not print ok. Check: cd $INSTALL_DIR && docker compose logs workers" >&2
+  echo "The test program did not print ok. Check: cd $INSTALL_DIR && sudo docker compose logs workers" >&2
   exit 1
 fi
 
