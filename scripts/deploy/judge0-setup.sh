@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up Judge0 1.13.1 on a fresh Ubuntu 22.04 VM.
+# Sets up Judge0 1.13.1 on a fresh Ubuntu 22.04 or 24.04 VM (not 26.04: it has no cgroup v1).
 #
 #   sudo bash judge0-setup.sh                  # Judge0 on this VM only
 #   sudo bash judge0-setup.sh --with-workers   # also let worker VMs join
@@ -53,7 +53,7 @@ get_conf() { grep -m1 "^$1=" "$CONF" | cut -d= -f2- || true; }
 GRUB_DROPIN=/etc/default/grub.d/99-judge0-cgroup-v1.cfg
 if [ "$(stat -fc %T /sys/fs/cgroup)" = "cgroup2fs" ]; then
   if [ -f "$GRUB_DROPIN" ]; then
-    echo "Still on cgroup v2 after the reboot. Use an Ubuntu 22.04 image for this VM." >&2
+    echo "Still on cgroup v2 after the reboot. Use an Ubuntu 22.04 or 24.04 image (26.04 cannot run Judge0 1.13.1)." >&2
     exit 1
   fi
   log "Switching to cgroup v1 (Judge0 needs it), then rebooting"

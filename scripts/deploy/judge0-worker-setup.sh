@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns a fresh Ubuntu 22.04 VM into an extra Judge0 worker: it runs only
+# Turns a fresh Ubuntu 22.04 or 24.04 VM into an extra Judge0 worker: it runs only
 # Judge0's `workers` service and takes jobs from the main Judge0 VM's queue
 # (its Redis and Postgres). The app keeps talking to the main VM only.
 #
@@ -43,7 +43,7 @@ set_conf() { # key value: replace the line or append it
 GRUB_DROPIN=/etc/default/grub.d/99-judge0-cgroup-v1.cfg
 if [ "$(stat -fc %T /sys/fs/cgroup)" = "cgroup2fs" ]; then
   if [ -f "$GRUB_DROPIN" ]; then
-    echo "Still on cgroup v2 after the reboot. Use an Ubuntu 22.04 image for this VM." >&2
+    echo "Still on cgroup v2 after the reboot. Use an Ubuntu 22.04 or 24.04 image (26.04 cannot run Judge0 1.13.1)." >&2
     exit 1
   fi
   log "Switching to cgroup v1 (Judge0 needs it), then rebooting"
