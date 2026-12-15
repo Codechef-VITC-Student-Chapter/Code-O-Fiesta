@@ -35,10 +35,7 @@ BRANCH=${BRANCH:-feature/monitoring-registration-assistant}
 DOMAIN=${DOMAIN#https://}; DOMAIN=${DOMAIN#http://}; DOMAIN=${DOMAIN%/}
 
 export AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
-log() { printf '\n==> %s\n' "$*"; }
-tags() { # resource type, Name
-  echo "ResourceType=$1,Tags=[{Key=Name,Value=$2},{Key=Project,Value=$NAME}]"
-}
+. "$(dirname "$0")/aws-common.sh"
 
 if [ -n "$(aws ec2 describe-instances \
     --filters "Name=tag:Project,Values=$NAME" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
@@ -46,35 +43,15 @@ if [ -n "$(aws ec2 describe-instances \
   echo "Instances tagged Project=$NAME already exist in $REGION. Run aws-teardown.sh first, or use another NAME." >&2
   exit 1
 fi
-aws ec2 describe-key-pairs --key-names "$KEY_NAME" >/dev/null \
-  || { echo "Key pair $KEY_NAME not found in $REGION. Create it in EC2 > Key pairs first." >&2; exit 1; }
+check_key_pair
 
 log "Finding the Ubuntu 24.04 image and the default VPC in $REGION"
-AMI=$(aws ssm get-parameter \
-  --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id \
-  --query Parameter.Value --output text)
+AMI=$(ubuntu_ami)
 VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
 [ "$VPC" != "None" ] || { echo "No default VPC in $REGION." >&2; exit 1; }
 echo "AMI $AMI, VPC $VPC"
 
 # Security groups ------------------------------------------------------------
-sg() { # name description -> id (creates it if missing)
-  local id
-  id=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=$1" "Name=vpc-id,Values=$VPC" \
-    --query 'SecurityGroups[0].GroupId' --output text)
-  if [ "$id" = "None" ]; then
-    id=$(aws ec2 create-security-group --group-name "$1" --description "$2" --vpc-id "$VPC" \
-      --tag-specifications "$(tags security-group "$1")" --query GroupId --output text)
-  fi
-  echo "$id"
-}
-allow() { # group, port, cidr-or-group
-  local src
-  case "$3" in sg-*) src=(--source-group "$3") ;; *) src=(--cidr "$3") ;; esac
-  aws ec2 authorize-security-group-ingress --group-id "$1" --protocol tcp --port "$2" "${src[@]}" \
-    >/dev/null 2>&1 || true # already there
-}
-
 log "Creating security groups"
 SG_APP=$(sg "$NAME-app" "Code-O-Fiesta app: SSH, HTTP, HTTPS")
 SG_J0=$(sg "$NAME-judge0" "Code-O-Fiesta Judge0 main")
@@ -91,60 +68,6 @@ echo "app $SG_APP, judge0 $SG_J0, workers $SG_WK"
 JUDGE0_AUTH_TOKEN=$(openssl rand -hex 32)
 REDIS_PASSWORD=$(openssl rand -hex 24)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-
-# User data: a boot script that runs one setup script, again at each boot until
-# it has succeeded once (the Judge0 scripts reboot halfway), logging to
-# /var/log/codeofiesta-setup.log.
-user_data() { # env lines
-  cat <<EOF
-#!/bin/bash
-umask 077
-cat > /etc/codeofiesta-setup.env <<'ENVEOF'
-REPO_URL=$REPO_URL
-BRANCH=$BRANCH
-$1
-ENVEOF
-EOF
-  cat <<'EOF'
-mkdir -p /var/lib/cloud/scripts/per-boot
-cat > /var/lib/cloud/scripts/per-boot/codeofiesta-setup.sh <<'BOOT'
-#!/bin/bash
-[ -f /var/lib/codeofiesta-setup.done ] && exit 0
-exec >> /var/log/codeofiesta-setup.log 2>&1
-set -a; . /etc/codeofiesta-setup.env; set +a
-export HOME=/root
-for attempt in $(seq 1 60); do
-  echo "=== $(date -u) attempt $attempt: $SETUP_SCRIPT $SETUP_ARGS"
-  if [ ! -d /root/Code-O-Fiestamod/.git ]; then
-    rm -rf /root/Code-O-Fiestamod
-    git clone --branch "$BRANCH" "$REPO_URL" /root/Code-O-Fiestamod || { sleep 30; continue; }
-  fi
-  if bash "/root/Code-O-Fiestamod/scripts/deploy/$SETUP_SCRIPT" $SETUP_ARGS < /dev/null; then
-    touch /var/lib/codeofiesta-setup.done
-    echo "=== $(date -u) SETUP FINISHED"
-    exit 0
-  fi
-  sleep 30
-done
-echo "=== $(date -u) gave up after 60 attempts"
-BOOT
-chmod 700 /var/lib/cloud/scripts/per-boot/codeofiesta-setup.sh
-setsid /var/lib/cloud/scripts/per-boot/codeofiesta-setup.sh >/dev/null 2>&1 < /dev/null &
-EOF
-}
-
-launch() { # name, type, security group, count, user-data -> "id private-ip" lines
-  local ud
-  ud=$(mktemp)
-  printf '%s\n' "$5" > "$ud"
-  aws ec2 run-instances --image-id "$AMI" --instance-type "$2" --key-name "$KEY_NAME" \
-    --security-group-ids "$3" --count "$4" \
-    --block-device-mappings "[{\"DeviceName\":\"/dev/sda1\",\"Ebs\":{\"VolumeSize\":$DISK_GB,\"VolumeType\":\"gp3\",\"DeleteOnTermination\":true}}]" \
-    --tag-specifications "$(tags instance "$1")" "$(tags volume "$1")" \
-    --user-data "file://$ud" \
-    --query 'Instances[].[InstanceId,PrivateIpAddress]' --output text
-  rm -f "$ud"
-}
 
 log "Launching the Judge0 main VM ($JUDGE0_TYPE)"
 SETUP_ARGS=""; [ "$WORKERS" -gt 0 ] && SETUP_ARGS="--with-workers"

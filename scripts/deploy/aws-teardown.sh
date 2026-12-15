@@ -22,7 +22,10 @@ EIPS=$(aws ec2 describe-addresses --filters "Name=tag:Project,Values=$NAME" \
 echo "In $REGION, stack \"$NAME\":"
 echo "${IDS:-  (no instances)}"
 echo "Elastic IPs: ${EIPS:-none}"
-echo "Security groups: $NAME-app, $NAME-judge0, $NAME-judge0-worker"
+SGS=$(aws ec2 describe-security-groups \
+  --filters "Name=group-name,Values=$NAME-app,$NAME-judge0,$NAME-judge0-worker" \
+  --query 'SecurityGroups[].GroupId' --output text)
+echo "Security groups: ${SGS:-none} (and any rules in other groups that allow them)"
 read -r -p "Delete all of this? Type the stack name ($NAME) to confirm: " answer
 [ "$answer" = "$NAME" ] || { echo "Cancelled."; exit 1; }
 
@@ -38,13 +41,20 @@ for alloc in $EIPS; do
   aws ec2 release-address --allocation-id "$alloc"
 done
 
-# The groups reference each other, so drop those rules before deleting.
-SGS=$(aws ec2 describe-security-groups \
-  --filters "Name=group-name,Values=$NAME-app,$NAME-judge0,$NAME-judge0-worker" \
-  --query 'SecurityGroups[].GroupId' --output text)
+# A group can't be deleted while a rule (in any group) allows traffic from it:
+# for example the Judge0 main's group allowing 5432/6379 from added workers.
+# Remove just those rules; every other rule stays.
 for sg in $SGS; do
-  perms=$(aws ec2 describe-security-groups --group-ids "$sg" --query 'SecurityGroups[0].IpPermissions' --output json)
-  [ "$perms" = "[]" ] || aws ec2 revoke-security-group-ingress --group-id "$sg" --ip-permissions "$perms" >/dev/null
+  for ref in $(aws ec2 describe-security-groups --filters "Name=ip-permission.group-id,Values=$sg" \
+      --query 'SecurityGroups[].GroupId' --output text); do
+    rules=$(aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$ref" \
+      --query "SecurityGroupRules[?!IsEgress && ReferencedGroupInfo.GroupId=='$sg'].SecurityGroupRuleId" \
+      --output text)
+    if [ -n "$rules" ]; then
+      echo "Removing rules in $ref that allow $sg: $rules"
+      aws ec2 revoke-security-group-ingress --group-id "$ref" --security-group-rule-ids $rules >/dev/null
+    fi
+  done
 done
 for sg in $SGS; do
   echo "Deleting security group $sg"
