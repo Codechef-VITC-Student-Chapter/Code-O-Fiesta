@@ -172,12 +172,22 @@ docker compose exec -T app node --import tsx scripts/create-rounds.ts
 
 # 6. Caddy (HTTPS) -----------------------------------------------------------
 log "Configuring Caddy for $DOMAIN"
-cat > /etc/caddy/Caddyfile <<EOF
+# Extra sites (for example Grafana) go in /etc/caddy/sites/*.caddy, so this
+# rewrite of the Caddyfile keeps them.
+mkdir -p /etc/caddy/sites
+{
+  cat <<EOF
 $DOMAIN {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3000
 }
 EOF
+  if compgen -G '/etc/caddy/sites/*.caddy' >/dev/null; then
+    echo
+    echo 'import /etc/caddy/sites/*.caddy'
+  fi
+} > /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl enable caddy
 systemctl reload caddy || systemctl restart caddy
 
