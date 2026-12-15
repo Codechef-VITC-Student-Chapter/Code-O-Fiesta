@@ -5,7 +5,7 @@ import { jwtVerify } from 'jose';
 const secretKey = process.env.JWT_SECRET;
 
 if (!secretKey) {
-  throw new Error('JWT_SECRET is not defined in middleware');
+  throw new Error('JWT_SECRET is not defined in proxy');
 }
 
 const secret = new TextEncoder().encode(secretKey);
@@ -37,7 +37,7 @@ async function verifyToken(token: string) {
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Auth endpoints (login/logout/me) must work pre-session.

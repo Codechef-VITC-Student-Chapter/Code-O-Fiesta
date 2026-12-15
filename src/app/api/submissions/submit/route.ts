@@ -18,6 +18,7 @@ import {
 import { RoundStatus } from '@/constants/event';
 import { roundService } from '@/app/api/_services/round.service';
 import { blockMobileDevice } from '@/app/api/_lib/device';
+import { isProblemAssignedToTeam, NOT_ASSIGNED_MESSAGE } from '@/app/api/_services/problem-access';
 
 declare global {
   var submissionCache:
@@ -130,6 +131,21 @@ export async function POST(request: Request) {
     }
 
     const roundId: string = (round as any)._id.toString();
+
+    // The problem must belong to this round and be on the team's own list.
+    // Round 2 already checked it is the team's current question above.
+    if (!Types.ObjectId.isValid(problemId)) {
+      return NextResponse.json({ error: 'Invalid problemId' }, { status: 400 });
+    }
+    const problemRound = await Problem.findById(problemId).select('roundNumber').lean();
+    if (
+      !problemRound ||
+      problemRound.roundNumber !== round.roundNumber ||
+      (round.roundNumber !== 2 &&
+        !(await isProblemAssignedToTeam(teamId, round.roundNumber, problemId)))
+    ) {
+      return NextResponse.json({ error: NOT_ASSIGNED_MESSAGE }, { status: 403 });
+    }
 
     // Fetch test cases
     if (Types.ObjectId.isValid(problemId)) {

@@ -145,8 +145,10 @@ UserSchema.index(
   {
     unique: true,
     partialFilterExpression: {
-      teamId: { $exists: true, $ne: null },
-      teamMember: { $exists: true, $ne: null },
+      // Partial indexes reject $ne/$not; $type matches neither null nor a
+      // missing field, so users without a team stay out of the index.
+      teamId: { $type: 'objectId' },
+      teamMember: { $type: 'string' },
     },
   },
 );

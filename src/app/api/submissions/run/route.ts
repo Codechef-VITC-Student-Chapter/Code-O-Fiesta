@@ -3,7 +3,8 @@ import connectDB from '@/lib/db';
 import Problem from '@/models/Problem';
 import Round from '@/models/Round';
 import mongoose from 'mongoose';
-import { RoundStatus } from '@/constants/event';
+import { RoundStatus, UserRole } from '@/constants/event';
+import { isProblemAssignedToTeam, NOT_ASSIGNED_MESSAGE } from '@/app/api/_services/problem-access';
 import { executeTestCases, calculateVerdict, compareOutputs, ExecutionMode } from '../../_services/judge.service';
 import { roundService } from '@/app/api/_services/round.service';
 import { requireAuthentication } from '../../_lib/authorization';
@@ -172,6 +173,16 @@ export async function POST(request: Request) {
               { error: `Round ${problem.roundNumber} is not currently active` },
               { status: 403 },
             );
+          }
+
+          // Only the team's own problems: running another one would expose
+          // its tests or, with the custom-input check, its reference output.
+          if (
+            session.role !== UserRole.ADMIN &&
+            !(session.teamId &&
+              (await isProblemAssignedToTeam(session.teamId, problem.roundNumber, String(problem._id))))
+          ) {
+            return NextResponse.json({ error: NOT_ASSIGNED_MESSAGE }, { status: 403 });
           }
 
           cpuTimeLimit = problem.cpuTimeLimit || 2.0;
