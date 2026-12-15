@@ -53,7 +53,9 @@ if [ "$(stat -fc %T /sys/fs/cgroup)" = "cgroup2fs" ]; then
   echo
   echo "Rebooting now. SSH in again in about a minute and run: sudo bash $0"
   reboot
-  exit 0
+  # Not finished yet: aws-launch.sh reruns the script after the reboot until
+  # it exits 0.
+  exit 3
 fi
 
 # 2. Connection details --------------------------------------------------------

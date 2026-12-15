@@ -63,7 +63,9 @@ if [ "$(stat -fc %T /sys/fs/cgroup)" = "cgroup2fs" ]; then
   echo
   echo "Rebooting now. SSH in again in about a minute and run: sudo bash $0 $*"
   reboot
-  exit 0
+  # Not finished yet: aws-launch.sh reruns the script after the reboot until
+  # it exits 0.
+  exit 3
 fi
 
 # 2. Packages, swap, Docker --------------------------------------------------
@@ -100,10 +102,11 @@ if [ ! -f "$CONF" ]; then
 fi
 
 log "Configuring judge0.conf"
-# Only generated once: changing the Postgres password later breaks the database.
-[ -n "$(get_conf REDIS_PASSWORD)" ]    || set_conf REDIS_PASSWORD "$(openssl rand -hex 24)"
-[ -n "$(get_conf POSTGRES_PASSWORD)" ] || set_conf POSTGRES_PASSWORD "$(openssl rand -hex 24)"
-[ -n "$(get_conf AUTHN_TOKEN)" ]       || set_conf AUTHN_TOKEN "$(openssl rand -hex 32)"
+# Only set once: changing the Postgres password later breaks the database.
+# Taken from the environment when given (aws-launch.sh does), else generated.
+[ -n "$(get_conf REDIS_PASSWORD)" ]    || set_conf REDIS_PASSWORD "${REDIS_PASSWORD:-$(openssl rand -hex 24)}"
+[ -n "$(get_conf POSTGRES_PASSWORD)" ] || set_conf POSTGRES_PASSWORD "${POSTGRES_PASSWORD:-$(openssl rand -hex 24)}"
+[ -n "$(get_conf AUTHN_TOKEN)" ]       || set_conf AUTHN_TOKEN "${JUDGE0_AUTH_TOKEN:-$(openssl rand -hex 32)}"
 set_conf AUTHN_HEADER X-Auth-Token
 set_conf REDIS_PORT 6379
 set_conf POSTGRES_PORT 5432
