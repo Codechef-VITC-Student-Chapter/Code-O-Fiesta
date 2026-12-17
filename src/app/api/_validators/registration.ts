@@ -12,9 +12,11 @@ export type RegistrationInput = {
   members: Record<TeamMember, RegistrationMemberInput>;
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Stricter than "has an @": a cell like "a,b@x.com" would otherwise be read by
+// the mailer as two recipients, sending one member's password to both.
+export const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
-function requireString(value: unknown, label: string, min: number, max: number): string {
+export function requireString(value: unknown, label: string, min: number, max: number): string {
   if (typeof value !== 'string') {
     throw new BadRequestError(`${label} is required`);
   }
@@ -74,6 +76,80 @@ export function validateRegistrationInput(body: unknown): RegistrationInput {
     teamName: requireString(teamName, 'Team name', 2, 60),
     members,
   };
+}
+
+export type CsvField =
+  | 'teamName'
+  | 'member1Name'
+  | 'member1Email'
+  | 'member2Name'
+  | 'member2Email';
+
+const CSV_FIELD_LABELS: Record<CsvField, string> = {
+  teamName: 'team_name',
+  member1Name: 'member1_name',
+  member1Email: 'member1_email',
+  member2Name: 'member2_name',
+  member2Email: 'member2_email',
+};
+
+// Accepts headings as exported by forms and sheets, such as "Team Name",
+// "Member 1 Email ID", "Captain Name" or "Email 2".
+function csvFieldFor(header: string): CsvField | null {
+  const key = header
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/e?mail(?:address|id)?/, 'email')
+    .replace('fullname', 'name');
+
+  if (/^(?:team|teamname|nameofteam)$/.test(key)) return 'teamName';
+
+  const field = (slot: string, kind: string) =>
+    `member${slot}${kind === 'email' ? 'Email' : 'Name'}` as CsvField;
+
+  const numberedFirst = key.match(
+    /^(?:member|participant|student|m|p)?([12])(?:captain|leader|lead)?(name|email)$/,
+  );
+  if (numberedFirst) return field(numberedFirst[1], numberedFirst[2]);
+
+  const numberedLast = key.match(/^(name|email)(?:of)?(?:member|participant|student)?([12])$/);
+  if (numberedLast) return field(numberedLast[2], numberedLast[1]);
+
+  const memberOnly = key.match(/^(?:member|participant|student)([12])$/);
+  if (memberOnly) return field(memberOnly[1], 'name');
+
+  const captain = key.match(/^(?:team)?(?:captain|leader|lead)(name|email)$/);
+  if (captain) return field('1', captain[1]);
+
+  return null;
+}
+
+/** Maps each required field to its column index. Extra columns are ignored. */
+export function mapCsvColumns(header: string[]): Record<CsvField, number> {
+  const columns: Partial<Record<CsvField, number>> = {};
+
+  header.forEach((heading, index) => {
+    const field = csvFieldFor(heading);
+    if (!field) return;
+    if (columns[field] !== undefined) {
+      throw new BadRequestError(
+        `Two columns look like ${CSV_FIELD_LABELS[field]}: "${header[columns[field]!].trim()}" and "${heading.trim()}". Remove or rename one.`,
+      );
+    }
+    columns[field] = index;
+  });
+
+  const missing = (Object.keys(CSV_FIELD_LABELS) as CsvField[]).filter(
+    (field) => columns[field] === undefined,
+  );
+
+  if (missing.length > 0) {
+    throw new BadRequestError(
+      `Missing column${missing.length === 1 ? '' : 's'}: ${missing.map((field) => CSV_FIELD_LABELS[field]).join(', ')}. Download the template to see the expected format.`,
+    );
+  }
+
+  return columns as Record<CsvField, number>;
 }
 
 export function validateTeamMemberParam(value: unknown): TeamMember | null {

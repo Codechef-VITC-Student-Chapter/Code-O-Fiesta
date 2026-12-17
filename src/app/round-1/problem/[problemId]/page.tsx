@@ -12,6 +12,7 @@ export default function Round1ProblemPage({ params }: PageProps) {
 
   return (
     <CodingIDE
+      key={problemId}
       problemId={problemId}
       roundNumber={1}
       mode="standard"

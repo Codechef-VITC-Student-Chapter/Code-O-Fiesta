@@ -12,6 +12,7 @@ import AdminSubmissionTable from '@/components/admin/AdminSubmissionTable';
 import AdminLeaderboard from '@/components/admin/AdminLeaderboard';
 import AdminNav from '@/components/admin/AdminNav';
 import Round2ConfigPanel from '@/components/admin/Round2ConfigPanel';
+import HintAssistantPanel from '@/components/admin/HintAssistantPanel';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
 import { adminService } from '@/services/admin';
@@ -121,6 +122,16 @@ function AdminContent() {
     }
   };
 
+  const handleToggleCustomCheck = async (roundNumber: number, enabled: boolean) => {
+    try {
+      await adminService.updateRoundSettings(roundNumber, { checkCustomInput: enabled });
+      await fetchAdminData(false);
+    } catch (err) {
+      console.error('Error updating round settings:', err);
+      alert(err instanceof Error ? err.message : 'Could not update the round setting');
+    }
+  };
+
   const handleAdjustTime = async (roundNumber: number, durationSeconds: number) => {
     try {
       const res = await adminService.overrideRoundDuration(roundNumber, durationSeconds);
@@ -206,6 +217,7 @@ function AdminContent() {
           onResumeRound={handleResumeRound}
           onCompleteRound={handleCompleteRound}
           onRestartRound={handleRestartRound}
+          onToggleCustomCheck={handleToggleCustomCheck}
         />
 
         {/* Timer status if a round is active */}
@@ -216,6 +228,8 @@ function AdminContent() {
         />
 
         <Round2ConfigPanel />
+
+        <HintAssistantPanel />
 
         {/* Main interactive grids */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

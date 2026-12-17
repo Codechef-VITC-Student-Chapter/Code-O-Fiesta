@@ -26,7 +26,17 @@ export async function getAuthenticatedUser() {
     await connectDB();
     const session = await verifySession(sessionToken);
     const user = await User.findById(session.userId).lean();
-    return user ?? null;
+    // Same single-device rule as requireAuthentication.
+    if (
+      !user ||
+      !session.sessionId ||
+      user.sessionId !== session.sessionId ||
+      !user.isActive ||
+      user.role !== session.role
+    ) {
+      return null;
+    }
+    return user;
   } catch {
     return null;
   }
@@ -138,6 +148,7 @@ export async function selectProblemsForTopic(topic: Round1Topic, count = 3) {
   const problems = await Problem.aggregate([
     { $match: { topic, roundNumber: 1, isActive: true } },
     { $sample: { size: count } },
+    { $project: { referenceSolution: 0 } }, // admin-only field
   ]);
   return problems;
 }

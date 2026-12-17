@@ -1,0 +1,61 @@
+groups:
+  - name: code-o-fiesta
+    rules:
+      - alert: AppDown
+        expr: up{job="app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The app is not responding to metrics scrapes.
+
+      - alert: Judge0Down
+        expr: cof_judge0_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Judge0 is unreachable, so code runs and submissions will fail.
+
+      - alert: Judge0QueueBacklog
+        expr: cof_judge0_queue_depth > 25
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Judge0 has {{ $value }} submissions waiting."
+
+      - alert: Judge0NoIdleWorkers
+        expr: cof_judge0_workers{state="idle"} == 0 and cof_judge0_queue_depth > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: All Judge0 workers are busy and submissions are queueing.
+
+      - alert: MongoDown
+        expr: up{job="mongodb"} == 0 or mongodb_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MongoDB or its exporter is unreachable.
+
+      - alert: HighApiErrorRate
+        expr: |
+          sum(rate(cof_http_requests_total{status_class="5xx"}[5m]))
+            / sum(rate(cof_http_requests_total[5m])) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of API requests are failing.
+
+      - alert: SlowApi
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(cof_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API p95 latency is {{ $value | humanizeDuration }}."

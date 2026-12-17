@@ -13,6 +13,7 @@ import {
   parseRound2Params,
   readJsonBody,
 } from '../../../_validators/round';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,9 @@ export async function POST(
   { params }: { params: Promise<{ roundNumber: string }> },
 ) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     const { roundNumber } = await params;
     
     // Round 2 handling

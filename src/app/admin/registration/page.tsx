@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthGuard from '@/app/guards/AuthGuard';
 import AdminLayout from '@/components/layout/AdminLayout';
 import AdminNav from '@/components/admin/AdminNav';
+import BulkRegistrationImport from '@/components/admin/BulkRegistrationImport';
+import SignupSettingsCard from '@/components/admin/SignupSettingsCard';
 import LoadingState from '@/components/common/LoadingState';
 import ErrorState from '@/components/common/ErrorState';
 import {
@@ -52,7 +54,7 @@ function DeliveryResult({ team, onDismiss }: { team: RegisteredTeam; onDismiss: 
       </div>
       <ul className="flex flex-col gap-1.5">
         {team.members.map((m) => (
-          <li key={m.teamMember} className="flex flex-wrap items-center gap-2 text-sm">
+          <li key={`${m.teamMember}-${m.email}`} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="hd-badge hd-badge-ink">{MEMBER_LABEL[m.teamMember]}</span>
             <span className="break-all">{m.email}</span>
             <EmailBadge status={m.emailStatus} />
@@ -164,6 +166,7 @@ function RegistrationContent() {
               text: `Could not email: ${failed.map((m) => m.email).join(', ')}. Passwords were rotated — try again.`,
             },
       );
+      await load();
     } catch (err) {
       setRowNotice({ teamId: team.id, kind: 'bad', text: err instanceof Error ? err.message : 'Resend failed' });
     } finally {
@@ -171,8 +174,38 @@ function RegistrationContent() {
     }
   };
 
+  // Participants can only be signed in on one device. This frees the
+  // account when that device is lost, dead, or had its cookies cleared.
+  const handleSignOut = async (team: RegisteredTeam) => {
+    if (
+      !window.confirm(
+        `Sign "${team.name}" out of their current devices? They will need to sign in again.`,
+      )
+    ) {
+      return;
+    }
+
+    setBusyTeamId(team.id);
+    setRowNotice(null);
+    try {
+      const { signedOut } = await registrationService.signOut(team.id);
+      setRowNotice({
+        teamId: team.id,
+        kind: 'ok',
+        text:
+          signedOut === 0
+            ? 'No member was signed in.'
+            : `Signed out ${signedOut} member${signedOut === 1 ? '' : 's'}. They can now sign in on another device.`,
+      });
+    } catch (err) {
+      setRowNotice({ teamId: team.id, kind: 'bad', text: err instanceof Error ? err.message : 'Sign out failed' });
+    } finally {
+      setBusyTeamId(null);
+    }
+  };
+
   const handleRemove = async (team: RegisteredTeam) => {
-    if (!window.confirm(`Remove "${team.name}" and both member accounts? This cannot be undone.`)) return;
+    if (!window.confirm(`Remove "${team.name}" and its member accounts? This cannot be undone.`)) return;
 
     setBusyTeamId(team.id);
     setRowNotice(null);
@@ -229,6 +262,10 @@ function RegistrationContent() {
             </span>
           </div>
         )}
+
+        <SignupSettingsCard />
+
+        <BulkRegistrationImport teams={teams} mailConfigured={mailConfigured} onChanged={load} />
 
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-6 items-start">
           {/* ---------- Registration form ---------- */}
@@ -350,16 +387,23 @@ function RegistrationContent() {
                         <td className="pl-5 align-top">
                           <p className="font-bold break-words">{team.name}</p>
                           <p className="font-mono text-xs text-muted">{team.teamCode}</p>
+                          {team.source === 'SIGNUP' && (
+                            <span className="hd-badge hd-badge-muted mt-1">Self sign-up</span>
+                          )}
                         </td>
                         <td className="align-top">
                           <ul className="flex flex-col gap-1.5">
                             {team.members.map((m) => (
-                              <li key={m.teamMember} className="flex flex-wrap items-center gap-2">
+                              <li key={`${m.teamMember}-${m.email}`} className="flex flex-wrap items-center gap-2">
                                 <span className="hd-badge hd-badge-muted">{MEMBER_LABEL[m.teamMember]}</span>
                                 <span className="text-sm">{m.name}</span>
                                 <span className="text-xs text-muted break-all">{m.email}</span>
+                                <EmailBadge status={m.emailStatus} />
                               </li>
                             ))}
+                            {team.members.length < 2 && (
+                              <li className="text-xs text-muted">Waiting for a teammate to join</li>
+                            )}
                           </ul>
                           {rowNotice?.teamId === team.id && (
                             <p className={`mt-2 text-xs ${rowNotice.kind === 'ok' ? 'text-ok' : 'text-bad'}`} role="status">
@@ -377,6 +421,15 @@ function RegistrationContent() {
                               onClick={() => handleResend(team)}
                             >
                               {busyTeamId === team.id ? 'Working…' : 'Resend'}
+                            </button>
+                            <button
+                              type="button"
+                              className="hd-btn hd-btn-ghost hd-btn-sm"
+                              disabled={busyTeamId === team.id}
+                              title="Sign members out of their current devices so they can sign in on another"
+                              onClick={() => handleSignOut(team)}
+                            >
+                              Sign out
                             </button>
                             <button
                               type="button"

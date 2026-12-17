@@ -2,10 +2,14 @@ import { TeamMember } from '@/constants/event';
 
 import { BadRequestError } from '../_lib/errors';
 
+import { EMAIL_PATTERN, requireString } from './registration';
+
 export type LoginInput = {
   email: string;
   password: string;
-  teamMember: TeamMember;
+  // Only needed when one email + password matches two accounts (old test data
+  // that reused an email for both slots). Otherwise the account is found by email.
+  teamMember: TeamMember | null;
 };
 
 export function validateLoginInput(
@@ -44,10 +48,11 @@ export function validateLoginInput(
   }
 
   if (
-    typeof teamMember !== 'string' ||
-    !Object.values(TeamMember).includes(
-      teamMember as TeamMember,
-    )
+    teamMember !== undefined &&
+    teamMember !== null &&
+    teamMember !== '' &&
+    (typeof teamMember !== 'string' ||
+      !Object.values(TeamMember).includes(teamMember as TeamMember))
   ) {
     throw new BadRequestError(
       'Invalid team member',
@@ -57,7 +62,69 @@ export function validateLoginInput(
   return {
     email: normalizedEmail,
     password,
-    teamMember: teamMember as TeamMember,
+    teamMember: teamMember ? (teamMember as TeamMember) : null,
+  };
+}
+
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 128;
+export const TEAM_PASSWORD_MIN = 6;
+
+export type SignupInput = {
+  name: string;
+  email: string;
+  password: string;
+};
+
+function requirePassword(value: unknown, label: string, min: number): string {
+  if (typeof value !== 'string' || !value) {
+    throw new BadRequestError(`${label} is required`);
+  }
+  if (value.length < min) {
+    throw new BadRequestError(`${label} must be at least ${min} characters`);
+  }
+  if (value.length > PASSWORD_MAX) {
+    throw new BadRequestError(`${label} must be at most ${PASSWORD_MAX} characters`);
+  }
+  return value;
+}
+
+export function validateSignupInput(body: unknown): SignupInput {
+  if (!body || typeof body !== 'object') {
+    throw new BadRequestError('Invalid request body');
+  }
+
+  const { name, email, password } = body as Record<string, unknown>;
+
+  const cleanName = requireString(name, 'Name', 2, 80);
+  const cleanEmail = requireString(email, 'Email', 1, 254).toLowerCase();
+
+  if (!EMAIL_PATTERN.test(cleanEmail)) {
+    throw new BadRequestError('Email is not a valid email address');
+  }
+
+  return {
+    name: cleanName,
+    email: cleanEmail,
+    password: requirePassword(password, 'Password', PASSWORD_MIN),
+  };
+}
+
+export type TeamCredentialsInput = {
+  teamName: string;
+  teamPassword: string;
+};
+
+export function validateTeamCredentialsInput(body: unknown): TeamCredentialsInput {
+  if (!body || typeof body !== 'object') {
+    throw new BadRequestError('Invalid request body');
+  }
+
+  const { teamName, teamPassword } = body as Record<string, unknown>;
+
+  return {
+    teamName: requireString(teamName, 'Team name', 2, 60),
+    teamPassword: requirePassword(teamPassword, 'Team password', TEAM_PASSWORD_MIN),
   };
 }
 

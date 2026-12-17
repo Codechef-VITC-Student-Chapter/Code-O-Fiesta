@@ -9,6 +9,7 @@ import { RoundStatus } from '@/constants/event';
 
 import { roundErrorResponse, roundService } from '../../../_services/round.service';
 import { parseRound2Params } from '../../../_validators/round';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,9 @@ export async function GET(
   { params }: { params: Promise<{ roundNumber: string }> },
 ) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     const { roundNumber } = await params;
     const parsedRoundNumber = Number(roundNumber);
 

@@ -11,6 +11,8 @@ export function useGlobalSettings() {
     strictMode: data?.strictMode ?? true, // Default to true for safety
     copyPasteBlocker: data?.copyPasteBlocker ?? false,
     maxTabSwitches: data?.maxTabSwitches ?? 5,
+    singleDeviceLogin: data?.singleDeviceLogin ?? true,
+    blockMobileRounds: data?.blockMobileRounds ?? true,
     isLoading: !error && !data,
     isError: !!error,
     mutate,

@@ -6,12 +6,16 @@ import {
   getProblemStateForTeam,
   getProblemById,
 } from '@/app/api/_services/problem.service';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ problemId: string }> }
 ) {
   try {
+    const blocked = await blockMobileDevice(req);
+    if (blocked) return blocked;
+
     const { problemId } = await params;
 
     if (!Types.ObjectId.isValid(problemId)) {

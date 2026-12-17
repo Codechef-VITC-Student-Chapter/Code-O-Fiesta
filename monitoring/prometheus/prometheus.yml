@@ -1,0 +1,6 @@
+# Metrics are scraped by Alloy and written here over remote write.
+global:
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml

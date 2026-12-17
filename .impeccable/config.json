@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-09T20:14:04.294Z",
+        "reason": "Claude: Arial,Helvetica is the font stack of the existing credentials email HTML (registration.service.ts); email clients need web-safe fonts. Predates this session."
+      }
+    ]
+  }
+}

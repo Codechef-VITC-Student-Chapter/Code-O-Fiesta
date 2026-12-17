@@ -58,6 +58,13 @@ pausedAt: {
         type: Number,
         required: true,
       },
+      // When on, a custom-input run also runs the problem's reference solution
+      // on the same input and shows whether the outputs match. When off, the
+      // participant only sees their program's stdout.
+      checkCustomInput: {
+        type: Boolean,
+        default: false,
+      },
       round1: {
         paths: {
           type: [Round1PathSchema],

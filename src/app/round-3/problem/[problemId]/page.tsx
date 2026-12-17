@@ -34,6 +34,7 @@ export default function Round3ProblemPage({ params }: PageProps) {
 
   return (
     <CodingIDE
+      key={problemId}
       problemId={problemId}
       roundNumber={3}
       mode="constraint"

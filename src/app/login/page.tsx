@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import HackdayLogo from '@/components/brand/HackdayLogo';
@@ -11,9 +11,25 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [teamMember, setTeamMember] = useState('MEMBER_1');
+  // Only asked for when one email + password matches both members of a team.
+  const [teamMember, setTeamMember] = useState('');
+  const [needsMember, setNeedsMember] = useState(false);
+  const [signupsOpen, setSignupsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/signup', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setSignupsOpen(data?.signupsOpen === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,6 +37,8 @@ export default function LoginPage() {
     setError(null);
 
     let loggedIn = false;
+    let apiReachable = false;
+    let destination = '/dashboard';
 
     // 1. Attempt backend API login first
     try {
@@ -33,9 +51,20 @@ export default function LoginPage() {
         body: JSON.stringify({
           email,
           password,
-          teamMember,
+          ...(needsMember && teamMember ? { teamMember } : {}),
         }),
       });
+      apiReachable = true;
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        if (data.code === 'MEMBER_REQUIRED') {
+          setNeedsMember(true);
+        }
+        setError(data.message || 'Login failed. Please check your credentials.');
+        setLoading(false);
+        return;
+      }
 
       if (response.ok) {
         const data = await response.json();
@@ -53,14 +82,18 @@ export default function LoginPage() {
             })
           );
         }
+        if (data.user && !data.user.teamId) {
+          destination = '/team-setup';
+        }
         loggedIn = true;
       }
     } catch (apiErr) {
       console.warn('Backend API auth offline, switching to local session fallback.');
     }
 
-    // 2. Fallback to local session storage auth (for standalone / local dev)
-    if (!loggedIn) {
+    // 2. Fallback to local session storage auth (for standalone / local dev).
+    // Only when the API could not be reached, never after a rejected login.
+    if (!loggedIn && !apiReachable) {
       try {
         const teamName = email.split('@')[0].toUpperCase() || 'TEAM_014';
         const formattedTeam = teamName === 'TEAM' ? 'TEAM_014' : teamName;
@@ -72,7 +105,7 @@ export default function LoginPage() {
             email: email,
             role: 'PARTICIPANT',
             teamId: `team_${formattedTeam.toLowerCase()}`,
-            teamMember: teamMember,
+            teamMember: teamMember || 'MEMBER_1',
           },
           team: {
             id: `team_${formattedTeam.toLowerCase()}`,
@@ -96,7 +129,7 @@ export default function LoginPage() {
     }
 
     if (loggedIn) {
-      router.push('/dashboard');
+      router.push(destination);
     } else {
       setError('Login failed. Please check credentials.');
       setLoading(false);
@@ -191,7 +224,9 @@ export default function LoginPage() {
 
             <div className="p-5 sm:p-8">
               <h1 className="hd-h2">Team login</h1>
-              <p className="mt-2 text-sm text-charcoal">Use the email and password shared with your team.</p>
+              <p className="mt-2 text-sm text-charcoal">
+                Use the email and password from your registration email, or the account you signed up with.
+              </p>
 
               {error && (
                 <div role="alert" className="hd-alert hd-alert-bad mt-6 text-[#8f1a10]">
@@ -242,22 +277,27 @@ export default function LoginPage() {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="login-team-member" className="hd-field-label">
-                    Team Member
-                  </label>
-                  <select
-                    id="login-team-member"
-                    value={teamMember}
-                    onChange={(e) => setTeamMember(e.target.value)}
-                    required
-                    disabled={loading}
-                    className="hd-input"
-                  >
-                    <option value="MEMBER_1">Member 1</option>
-                    <option value="MEMBER_2">Member 2</option>
-                  </select>
-                </div>
+                {needsMember && (
+                  <div>
+                    <label htmlFor="login-team-member" className="hd-field-label">
+                      Which member are you?
+                    </label>
+                    <select
+                      id="login-team-member"
+                      value={teamMember}
+                      onChange={(e) => setTeamMember(e.target.value)}
+                      required
+                      disabled={loading}
+                      className="hd-input"
+                    >
+                      <option value="" disabled>
+                        Choose member
+                      </option>
+                      <option value="MEMBER_1">Member 1</option>
+                      <option value="MEMBER_2">Member 2</option>
+                    </select>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -298,6 +338,15 @@ export default function LoginPage() {
                   )}
                 </button>
               </form>
+
+              {signupsOpen && (
+                <p className="mt-6 text-sm text-charcoal text-center">
+                  New here?{' '}
+                  <Link href="/signup" className="font-bold underline underline-offset-4">
+                    Create an account
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
 

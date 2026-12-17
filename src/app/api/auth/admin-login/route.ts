@@ -25,10 +25,13 @@ export async function POST(request: Request) {
       sessionId: user.sessionId, // use the UUID already persisted to DB by loginAdmin()
     });
 
+    // The session id lives only in the httpOnly cookie.
+    const { sessionId: _sessionId, ...publicUser } = user;
+
     const response = NextResponse.json(
       {
         message: 'Login successful',
-        user,
+        user: publicUser,
       },
       { status: 200 },
     );

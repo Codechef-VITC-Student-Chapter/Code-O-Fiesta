@@ -7,6 +7,7 @@ import {
   parseRound2Params,
   readJsonBody,
 } from '../../../_validators/round';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,9 @@ export async function PATCH(
   context: { params: Promise<{ roundNumber: string }> },
 ) {
   try {
+    const blocked = await blockMobileDevice(request);
+    if (blocked) return blocked;
+
     const roundNumber = await parseRound2Params(context.params);
     const body = parsePatchRound2CodeBody(await readJsonBody(request));
     const actor = await roundService.resolveActor(request);

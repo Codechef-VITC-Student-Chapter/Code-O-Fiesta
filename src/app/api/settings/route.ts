@@ -18,6 +18,9 @@ export async function GET() {
       copyPasteBlocker: settings.copyPasteBlocker,
       // Without this the admin screen and the participant IDE fell back to 5.
       maxTabSwitches: settings.maxTabSwitches ?? 5,
+      // Both default to on for settings saved before they existed.
+      singleDeviceLogin: settings.singleDeviceLogin ?? true,
+      blockMobileRounds: settings.blockMobileRounds ?? true,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

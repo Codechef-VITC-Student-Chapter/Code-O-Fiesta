@@ -10,6 +10,7 @@ import { requireAuthentication } from '@/app/api/_lib/authorization';
 import connectDB from '@/lib/db';
 import TeamRound from '@/models/TeamRound';
 import { UserRole } from '@/constants/event';
+import { blockMobileDevice } from '@/app/api/_lib/device';
 
 export async function GET(
   req: NextRequest,
@@ -19,6 +20,12 @@ export async function GET(
     const { problemId } = await params;
 
     const session = await requireAuthentication(req);
+
+    // Admins may preview problems from any device; participants need a computer.
+    if (session.role !== UserRole.ADMIN) {
+      const blocked = await blockMobileDevice(req);
+      if (blocked) return blocked;
+    }
 
     const problem = await getProblemById(problemId);
     if (!problem) {

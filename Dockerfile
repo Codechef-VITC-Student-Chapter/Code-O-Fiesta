@@ -30,6 +30,8 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/next.config.ts /app/tsconfig.json ./
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/src ./src
+# Practice problems used by scripts/loadtest-problems*.ts
+COPY --from=builder /app/loadtest ./loadtest
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
